@@ -36,8 +36,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
@@ -46,7 +48,8 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -58,6 +61,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -95,6 +99,8 @@ import com.skybrief.app.data.model.HourlyForecast
 import com.skybrief.app.data.model.WeatherMetricsHelper
 import com.skybrief.app.data.model.WeatherReport
 import com.skybrief.app.launcher.DynamicWeatherIconManager
+import com.skybrief.app.update.AppUpdateUiState
+import com.skybrief.app.update.AppVersionComparator
 import com.skybrief.app.widget.HkWeatherWidgetProvider
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -104,6 +110,8 @@ import kotlin.math.roundToInt
 fun WeatherScreen(
     viewModel: WeatherViewModel,
     atmosphere: SkyAtmosphere,
+    updateState: AppUpdateUiState = AppUpdateUiState(currentVersionName = BuildConfig.VERSION_NAME),
+    onCheckUpdate: () -> Unit = {},
     onScrollOffsetChanged: (Float) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -233,8 +241,8 @@ fun WeatherScreen(
                 }
                 GlassIconButton(accentColor = accentColor, onClick = { showDesktopSheet = true }) {
                     Icon(
-                        imageVector = Icons.Default.Widgets,
-                        contentDescription = "桌面圖示與小工具",
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = "設定與關於",
                         tint = Color.White,
                         modifier = Modifier.size(20.dp),
                     )
@@ -339,6 +347,8 @@ fun WeatherScreen(
 
     if (showDesktopSheet) {
         DesktopDisplaySheet(
+            updateState = updateState,
+            onCheckUpdate = onCheckUpdate,
             onDismiss = { showDesktopSheet = false },
         )
     }
@@ -1592,6 +1602,8 @@ private fun CitySearchDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DesktopDisplaySheet(
+    updateState: AppUpdateUiState,
+    onCheckUpdate: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -1599,17 +1611,21 @@ private fun DesktopDisplaySheet(
     var dynamicEnabled by remember {
         mutableStateOf(DynamicWeatherIconManager.isDynamicIconEnabled(context))
     }
+    val displayVersion = remember(updateState.currentVersionName) {
+        AppVersionComparator.formatDisplayVersion(updateState.currentVersionName)
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
-                text = "桌面天氣顯示設定",
+                text = "設定",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
@@ -1705,6 +1721,79 @@ private fun DesktopDisplaySheet(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+
+            // About Section at the bottom of Settings
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "關於",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "晴報 SkyBrief",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "目前版本：$displayVersion",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = onCheckUpdate,
+                        enabled = !updateState.isCheckingManually,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (updateState.isCheckingManually) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("正在檢查更新...")
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.SystemUpdate,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("檢查更新")
+                        }
+                    }
+
+                    val statusMsg = updateState.manualStatusMessage
+                    if (statusMsg != null) {
+                        Text(
+                            text = statusMsg,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = if (updateState.isManualError) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                        )
+                    }
                 }
             }
         }
