@@ -73,7 +73,7 @@
             android:paddingRight="9dp"
             android:paddingTop="3dp"
             android:paddingBottom="3dp"
-            android:text="晴報 SkyBrief"
+            android:text="晴空 SkyLive"
             android:textColor="#E6FFFFFF"
             android:textSize="10sp" />
     </LinearLayout>

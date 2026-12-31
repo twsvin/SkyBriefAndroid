@@ -59,7 +59,7 @@ class HkWeatherWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_temp, "--°")
                 views.setTextViewText(R.id.widget_condition, "點擊更新")
                 views.setTextViewText(R.id.widget_emoji, "⛅")
-                views.setTextViewText(R.id.widget_meta, "晴報 SkyBrief")
+                views.setTextViewText(R.id.widget_meta, "晴空 SkyLive")
             }
 
             val launchIntent = Intent(context, MainActivity::class.java).apply {

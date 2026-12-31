@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0A4EB3" />
+  <title>晴空 SkyLive · Android 安裝頁</title>
+  <style>
+    :root {
+      --sky-top: #083b92;
+      --sky-mid: #1a6dd1;
+      --sky-bottom: #4ba9ea;
+      --accent: #ffd166;
+      --accent-dark: #2c1c00;
+      --glass-bg: rgba(10, 18, 36, 0.34);
+      --glass-border: rgba(255, 255, 255, 0.24);
+      --text-main: #ffffff;
+      --text-sub: rgba(255, 255, 255, 0.82);
+      --text-muted: rgba(255, 255, 255, 0.65);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", "Segoe UI", Roboto, sans-serif;
+      color: var(--text-main);
+      background: linear-gradient(165deg, var(--sky-top) 0%, var(--sky-mid) 48%, var(--sky-bottom) 100%);
+      overflow-x: hidden;
+      padding: 28px 16px 48px;
+      position: relative;
+    }
+
+    /* Ambient Living Sky glows */
+    .sky-orb {
+      position: fixed;
+      top: -80px;
+      right: -60px;
+      width: 320px;
+      height: 320px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 245, 198, 0.52) 0%, rgba(255, 214, 102, 0.18) 42%, transparent 72%);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .cloud-blob {
+      position: fixed;
+      border-radius: 999px;
+      background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 70%);
+      pointer-events: none;
+      z-index: 0;
+      animation: drift 36s linear infinite;
+    }
+    .cloud-blob.c1 { width: 420px; height: 150px; top: 10%; left: -120px; }
+    .cloud-blob.c2 { width: 360px; height: 130px; top: 28%; right: -100px; animation-duration: 48s; animation-direction: reverse; }
+
+    @keyframes drift {
+      0% { transform: translateX(0px); }
+      50% { transform: translateX(55px); }
+      100% { transform: translateX(0px); }
+    }
+
+    .container {
+      max-width: 480px;
+      margin: 0 auto;
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .hero {
+      text-align: center;
+      padding: 18px 8px 6px;
+    }
+
+    .app-icon {
+      width: 84px;
+      height: 84px;
+      margin: 0 auto 14px;
+      border-radius: 24px;
+      background: linear-gradient(145deg, #1b7be8 0%, #57bdf7 100%);
+      border: 1.5px solid rgba(255, 255, 255, 0.42);
+      box-shadow: 0 18px 36px rgba(5, 19, 48, 0.38);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 42px;
+    }
+
+    h1 {
+      font-size: 30px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      text-shadow: 0 4px 16px rgba(6, 15, 36, 0.32);
+    }
+
+    .tagline {
+      margin-top: 6px;
+      font-size: 15px;
+      color: var(--text-sub);
+    }
+
+    .pill-row {
+      margin-top: 14px;
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(10, 18, 36, 0.34);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      font-size: 12px;
+      font-weight: 600;
+      color: #fff;
+    }
+    .pill.accent {
+      background: rgba(255, 209, 102, 0.20);
+      border-color: rgba(255, 209, 102, 0.65);
+      color: var(--accent);
+    }
+
+    .glass-card {
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      border-radius: 26px;
+      padding: 20px;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: 0 12px 32px rgba(5, 14, 34, 0.24);
+    }
+
+    .download-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      padding: 16px 20px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, #ffd875 0%, #ffb74d 100%);
+      color: var(--accent-dark);
+      font-size: 17px;
+      font-weight: 800;
+      text-decoration: none;
+      box-shadow: 0 10px 24px rgba(255, 183, 77, 0.34);
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+    .download-btn:active { transform: scale(0.98); filter: brightness(0.95); }
+
+    .meta-line {
+      margin-top: 12px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--text-sub);
+    }
+
+    .secondary-link {
+      display: block;
+      margin-top: 10px;
+      text-align: center;
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.86);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .section-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .feature-list, .step-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .feature-list li, .step-list li {
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--text-sub);
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+
+    .badge-num {
+      flex-shrink: 0;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: rgba(255, 209, 102, 0.22);
+      border: 1px solid rgba(255, 209, 102, 0.55);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 1px;
+    }
+
+    .notes-box {
+      margin-top: 10px;
+      padding: 12px 14px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.08);
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--text-sub);
+      white-space: pre-line;
+      display: none;
+    }
+
+    footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 6px;
+      line-height: 1.6;
+    }
+    footer a { color: var(--text-sub); }
+  </style>
+</head>
+<body>
+  <div class="sky-orb"></div>
+  <div class="cloud-blob c1"></div>
+  <div class="cloud-blob c2"></div>
+
+  <main class="container">
+    <header class="hero">
+      <div class="app-icon">🌤️</div>
+      <h1>晴空 SkyLive</h1>
+      <p class="tagline">Living Sky 沉浸式純天氣 Android App</p>
+      <div class="pill-row">
+        <span class="pill accent" id="version-pill">最新版本 v1.4</span>
+        <span class="pill">Android 8.0+</span>
+        <span class="pill">免 API Key · 無廣告</span>
+      </div>
+    </header>
+
+    <section class="glass-card">
+      <a
+        id="download-btn"
+        class="download-btn"
+        href="https://github.com/twsvin/SkyBriefAndroid/releases/latest/download/SkyLive-v1.4.apk"
+      >
+        <span>⬇️</span>
+        <span id="download-label">下載安裝 APK (v1.4)</span>
+      </a>
+      <p class="meta-line" id="apk-meta">檔案：SkyLive-v1.4.apk · 由 GitHub Releases 安全發佈</p>
+      <a
+        id="release-page-link"
+        class="secondary-link"
+        href="https://github.com/twsvin/SkyBriefAndroid/releases/latest"
+        target="_blank"
+        rel="noopener"
+      >
+        前往 GitHub Releases 頁面查看完整發佈紀錄
+      </a>
+      <div id="release-notes" class="notes-box"></div>
+    </section>
+
+    <section class="glass-card">
+      <div class="section-title">✨ v1.4 全新亮點</div>
+      <ul class="feature-list">
+        <li><span>🌤️</span><span><strong>Living Sky 沉浸式天空</strong>：依當地日出、日間、黃昏、夜晚星空與雨雪實時變化，立體雲層隨滾動視差漂移，強調色動態切換。</span></li>
+        <li><span>⏱️</span><span><strong>24 小時時間滑桿</strong>：拖動即刻預覽未來每小時溫度與天色，標示落雨區間同日出日落，一鍵「而家」即返目前天氣。</span></li>
+        <li><span>💬</span><span><strong>「今日一句」廣東話簡報</strong>：純本地規則把真實氣象數據化成一句自然出門建議，零外部 AI 呼叫。</span></li>
+        <li><span>🌈</span><span><strong>7 日天空色帶 &amp; 新小工具</strong>：每日配專屬天空漸變色帶與統一溫標條；桌面小工具換上 Living Sky 毛玻璃風格。</span></li>
+        <li><span>🔄</span><span><strong>App 內自動檢查更新</strong>：支援啟動靜默檢查及設定頁「關於」手動檢查最新 GitHub Release。</span></li>
+      </ul>
+    </section>
+
+    <section class="glass-card">
+      <div class="section-title">📲 Android 手機安裝步驟</div>
+      <ol class="step-list">
+        <li><span class="badge-num">1</span><span>撳上面金色 <strong>「下載安裝 APK」</strong> 掣下載安裝檔。</span></li>
+        <li><span class="badge-num">2</span><span>下載完成後，點擊瀏覽器通知或「檔案」App 內嘅 APK。</span></li>
+        <li><span class="badge-num">3</span><span>如果系統提示「未知來源」，選擇 <strong>「允許來自此來源」</strong> 後撳「安裝」即可（舊版晴報用戶可直接覆蓋升級）。</span></li>
+      </ol>
+    </section>
+
+    <footer>
+      晴空 SkyLive · 氣象數據來源 Open-Meteo<br />
+      <a href="https://github.com/twsvin/SkyBriefAndroid" target="_blank" rel="noopener">GitHub 開源專案 (twsvin/SkyBriefAndroid)</a>
+    </footer>
+  </main>
+
+  <script>
+    (function loadLatestRelease() {
+      const apiUrl = "https://api.github.com/repos/twsvin/SkyBriefAndroid/releases/latest";
+      fetch(apiUrl, { headers: { Accept: "application/vnd.github+json" } })
+        .then(function (res) {
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return res.json();
+        })
+        .then(function (release) {
+          const tag = release.tag_name || "v1.4";
+          const displayVer = tag.startsWith("v") || tag.startsWith("V") ? tag : "v" + tag;
+          document.getElementById("version-pill").textContent = "最新版本 " + displayVer;
+
+          const apkAsset = (release.assets || []).find(function (a) {
+            return a.name && a.name.toLowerCase().endsWith(".apk") && a.browser_download_url;
+          });
+          const btn = document.getElementById("download-btn");
+          const label = document.getElementById("download-label");
+          const meta = document.getElementById("apk-meta");
+
+          if (apkAsset) {
+            btn.href = apkAsset.browser_download_url;
+            label.textContent = "下載安裝 APK (" + displayVer + ")";
+            const mb = apkAsset.size ? (apkAsset.size / (1024 * 1024)).toFixed(1) + " MB" : "";
+            meta.textContent = "檔案：" + apkAsset.name + (mb ? " · " + mb : "") + " · GitHub Releases 直接下載";
+          } else if (release.html_url) {
+            btn.href = release.html_url;
+            label.textContent = "前往下載頁 (" + displayVer + ")";
+          }
+
+          if (release.html_url) {
+            document.getElementById("release-page-link").href = release.html_url;
+          }
+
+          if (release.body && release.body.trim()) {
+            const notesEl = document.getElementById("release-notes");
+            notesEl.textContent = release.body.trim();
+            notesEl.style.display = "block";
+          }
+        })
+        .catch(function () {
+          // Keep static v1.4 fallback links cleanly on error/rate-limit
+        });
+    })();
+  </script>
+</body>
+</html>

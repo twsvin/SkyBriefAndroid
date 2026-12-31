@@ -534,7 +534,7 @@ private fun ImmersiveWeatherContent(
 
         item {
             Text(
-                text = "晴報 SkyBrief v${BuildConfig.VERSION_NAME} · 資料來源：Open-Meteo\n更新時間：${report.updatedAtLabel}（${report.timezone}）",
+                text = "晴空 SkyLive v${BuildConfig.VERSION_NAME} · 資料來源：Open-Meteo\n更新時間：${report.updatedAtLabel}（${report.timezone}）",
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.72f),
                 textAlign = TextAlign.Center,
@@ -1660,7 +1660,7 @@ private fun DesktopDisplaySheet(
                             } else {
                                 Toast.makeText(
                                     context,
-                                    "請長按手機桌面空白處 → 新增小工具 → 揀「晴報 SkyBrief」",
+                                    "請長按手機桌面空白處 → 新增小工具 → 揀「晴空 SkyLive」",
                                     Toast.LENGTH_LONG,
                                 ).show()
                             }
@@ -1746,7 +1746,7 @@ private fun DesktopDisplaySheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "晴報 SkyBrief",
+                                text = "晴空 SkyLive",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
