@@ -1,4 +1,4 @@
-# Weather (Android v1.52)
+# Weather (Android v1.53)
 
 > 簡潔純粹的原生 Android 天氣應用程式（Application ID 維持 `com.skybrief.app`，可直接覆蓋舊版升級）。
 
@@ -28,6 +28,9 @@
 
 ## 更新日誌
 
+### v1.53 (versionCode 10)
+- **修復首啟閃退／自動彈返桌面問題**：修正首次冷啟動時背景 `HongKongWeatherSyncWorker` 立即切換動態桌面圖示並停用正在運行嘅 `ClearDay` alias、導致系統關閉前景視窗嘅問題；改為前景保護（只喺離開 App 至背景後先切換圖示）並為定期同步加入 30 分鐘初始延遲與錯誤 fallback
+
 ### v1.52 (versionCode 9)
 - **移除氣象圖分頁**：刪除底部導航列、氣象圖頁面及相關圖磚／快取程式碼，開啟 App 即直接進入全屏 Living Sky 天氣主頁，設定入口維持於主頁右上角
 
@@ -56,4 +59,4 @@
 ./gradlew assembleDebug
 ```
 
-Debug APK 輸出位置：`app/build/outputs/apk/debug/app-debug.apk`（發佈檔名：`Weather-v1.52.apk`）
+Debug APK 輸出位置：`app/build/outputs/apk/debug/app-debug.apk`（發佈檔名：`Weather-v1.53.apk`）

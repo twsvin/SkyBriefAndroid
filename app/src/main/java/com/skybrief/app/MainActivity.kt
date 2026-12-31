@@ -14,11 +14,12 @@ import com.skybrief.app.worker.HongKongWeatherSyncWorker
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DynamicWeatherIconManager.setAppInForeground(true)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
-        HongKongWeatherSyncWorker.schedulePeriodicSync(applicationContext)
+        runCatching { HongKongWeatherSyncWorker.schedulePeriodicSync(applicationContext) }
         setContent {
             SkyBriefTheme {
                 SkyBriefApp()
@@ -26,9 +27,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        DynamicWeatherIconManager.setAppInForeground(true)
+    }
+
     override fun onStop() {
         super.onStop()
-        // Apply any pending Hong Kong live weather icon change safely as user returns to home screen
-        DynamicWeatherIconManager.applyPendingIconIfNeeded(applicationContext)
+        DynamicWeatherIconManager.setAppInForeground(false)
+        // Apply any pending Hong Kong live weather icon change safely only after leaving foreground
+        if (!isChangingConfigurations) {
+            runCatching { DynamicWeatherIconManager.applyPendingIconIfNeeded(applicationContext) }
+        }
     }
 }

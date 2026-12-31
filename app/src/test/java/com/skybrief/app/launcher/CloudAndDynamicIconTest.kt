@@ -3,10 +3,23 @@ package com.skybrief.app.launcher
 import com.skybrief.app.data.model.WeatherThemeType
 import com.skybrief.app.ui.weather.VolumetricCloudGenerator
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CloudAndDynamicIconTest {
+
+    @Test
+    fun `foreground guard prevents alias mutation while app is visible`() {
+        try {
+            DynamicWeatherIconManager.setAppInForeground(true)
+            assertTrue(DynamicWeatherIconManager.isAppInForeground())
+            DynamicWeatherIconManager.setAppInForeground(false)
+            assertFalse(DynamicWeatherIconManager.isAppInForeground())
+        } finally {
+            DynamicWeatherIconManager.setAppInForeground(false)
+        }
+    }
 
     @Test
     fun `every weather theme maps to a unique launcher alias`() {

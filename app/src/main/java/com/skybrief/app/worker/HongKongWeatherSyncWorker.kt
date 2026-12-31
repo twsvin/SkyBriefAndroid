@@ -32,7 +32,8 @@ class HongKongWeatherSyncWorker(
 
         return runCatching {
             val report = repository.fetchWeather(targetCity)
-            val applyNow = inputData.getBoolean(KEY_APPLY_ICON_IMMEDIATELY, true)
+            val applyNow = inputData.getBoolean(KEY_APPLY_ICON_IMMEDIATELY, true) &&
+                !DynamicWeatherIconManager.isAppInForeground()
             DynamicWeatherIconManager.recordHongKongWeather(
                 context = applicationContext,
                 report = report,
@@ -55,6 +56,7 @@ class HongKongWeatherSyncWorker(
                 .build()
 
             val request = PeriodicWorkRequestBuilder<HongKongWeatherSyncWorker>(30, TimeUnit.MINUTES)
+                .setInitialDelay(30, TimeUnit.MINUTES)
                 .setConstraints(constraints)
                 .build()
 
