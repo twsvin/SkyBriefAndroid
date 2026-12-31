@@ -122,7 +122,7 @@
         <receiver
             android:name=".widget.HkWeatherWidgetProvider"
             android:exported="true"
-            android:label="香港即時天氣">
+            android:label="@string/widget_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

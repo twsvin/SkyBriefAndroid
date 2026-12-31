@@ -1,10 +1,10 @@
-# 晴空 SkyLive (Android v1.4)
+# Weather (Android v1.5)
 
-> 原名「晴報 SkyBrief」，自 v1.4 起正式更名為 **晴空 SkyLive**，專注打造純粹、沉浸式 Android 天氣體驗。
+> 簡潔純粹的原生 Android 天氣應用程式（Application ID 維持 `com.skybrief.app`，可直接覆蓋舊版升級）。
 
 📲 **手機一鍵安裝網頁**：<https://twsvin.github.io/SkyBriefAndroid/>
 
-使用 **Kotlin + Jetpack Compose + Material 3** 打造的原生 Android 純天氣應用程式。以 Living Sky 沉浸式實時天空為舞台，無需任何 API Key，開箱即可運作。
+使用 **Kotlin + Jetpack Compose + Material 3** 打造的原生 Android 純天氣應用程式。以 Living Sky 沉浸式實時天空與互動雷達氣象圖為核心，無需任何 API Key，開箱即可運作。
 
 ## 主要功能
 
@@ -13,31 +13,35 @@
   - 依當地時間與即時天氣呈現日出、日間、黃昏、夜晚（含星空）、晴天、多雲、雨絲粒子、雷暴閃電、迷霧、飄雪
   - 動態配色系統跟隨天色切換（晴天暖金、雨天灰藍、夜晚深藍紫），自動調整對比度遮罩確保文字清晰
   - 支援溫度 count-up 動畫與天空交叉淡入；App 退入背景、省電模式或系統「減少動畫」時自動暫停動畫保效能
+- **即時互動氣象圖（RainViewer + OpenStreetMap / CARTO）**
+  - 可雙指縮放、流暢拖移嘅互動地圖圖磚，內置 64 MB 磁碟快取（OkHttp Disk Cache）與記憶體快取，免重覆下載
+  - 每次進入自動從 RainViewer 公開 API 取得過去約 2 小時最新雷達動畫（支援衛星雲圖自動偵測顯示）
+  - 支援動畫播放／暫停、預載前後圖磚、Frame 間平滑 Crossfade 過渡、香港時間（HKT）標示、時間軸拖拉、透明度調節與高倍率 Overzoom（超過原生 zoom 7 仍保持清晰疊圖不留白）
+  - 內置「返去我位置」定位按鈕與地圖位置標點，附完整 RainViewer 與 OpenStreetMap 來源標示
 - **「今日一句」本地廣東話智能簡報**
   - 100% 本地規則即時分析 Open-Meteo 數據，將落雨時間、氣溫升跌、風速陣風與紫外線高峰化成一句自然廣東話出門建議
 - **24 小時互動時間滑桿（Time Scrubber）**
   - 拖動或點擊 24 小時時間軸，主頁 Hero 溫度、天氣狀況與 Living Sky 天色即時預覽該時段；標示落雨區間與日出／日落位置，一鍵「而家」即刻返回目前天氣
 - **未來 7 天天空色帶預報**
   - 每日左側以該日天氣專屬天空漸變色帶呈現，右側採用統一溫度刻度對齊的橫向溫差條
-- **GPS 分區精準定位**
-  - 開啟 App 自動以 GPS 經緯度定位所在分區，內建三層反地理編碼（Android `Geocoder` → BigDataCloud 繁中 API → 香港 40+ 分區座標對照表）
-  - 支援快速切換預設城市（香港、台北、東京、新加坡、倫敦、紐約）及全球城市中英文搜尋
-- **完整氣象與空氣質素指標（Open-Meteo Weather & Air Quality API）**
-  - 日出日落太陽軌跡弧線、海平面與地表氣壓計、風速／陣風／中文 16 方位羅盤、US AQI／PM2.5／PM10、紫外線、濕度露點、能見度、雲量與累計雨量
-- **Living Sky 桌面小工具與動態圖示**
-  - 小工具全面換上天空漸變與半透明毛玻璃膠囊外觀，依天氣自動切換天空底色
-  - 內置 7 款動態桌面圖示（`<activity-alias>` + `WorkManager` 每 30 分鐘背景同步）
+- **GPS 分區精準定位與完整大氣數據**
+  - 三層反地理編碼（Android `Geocoder` → BigDataCloud → 香港 40+ 分區座標對照表），失敗自動 fallback 香港
+  - 日出日落弧線、氣壓計、風速／陣風／16 方位羅盤、US AQI／PM2.5／PM10、UV、濕度露點、能見度、雲量與雨量
+- **Living Sky 桌面小工具、動態圖示與 App 內更新檢查**
+  - 7 款天氣動態桌面圖示（`<activity-alias>` + `WorkManager` 每 30 分鐘背景同步）與 Living Sky 毛玻璃小工具
+  - 設定頁「關於」區支援手動檢查 GitHub Releases 最新版本，App 啟動時靜默檢查一次
 
 ## 更新日誌
 
+### v1.5 (versionCode 7)
+- **更名為「Weather」**：全面統一 App 顯示名、全部 7 款動態圖示 activity-alias 標籤及桌面小工具名稱為 `Weather`（維持 `com.skybrief.app` 與原簽名，可直接覆蓋 v1.4 升級）
+- **新增「氣象圖」分頁**：全新可縮放拖移嘅互動地圖引擎（CARTO / OpenStreetMap 底圖 + 64 MB 磁碟快取）配搭 RainViewer 實時雷達（及有數據時自動顯示衛星雲圖），支援預載與 Crossfade 動畫播放、香港時間軸、透明度調節、Zoom 7+ Overzoom、用家位置標點與一鍵「返去我位置」、斷網重試保護與來源標示
+
 ### v1.4 (versionCode 6)
-- **全新名稱「晴空 SkyLive」與純粹天氣體驗**：全面移除所有多餘分頁，主頁全屏呈現沉浸式天氣
-- **Living Sky 視覺大改版**：加入日出／日間／黃昏／夜晚天色演算、滾動視差、動態主題強調色（暖金／灰藍／深藍紫）、自動亮度對比遮罩、溫度 count-up 動畫，以及背景／省電／減少動畫節能機制
-- **新增 24 小時時間滑桿（Time Scrubber）**：拖動即時預覽未來每小時溫度、天氣與天色，標記落雨時段與日出日落，支援一鍵返回「而家」
-- **新增「今日一句」智能簡報**：以純本地規則把真實氣象數據轉化為廣東話出門建議
-- **升級 7 日預報**：加入每日「天空色帶」與統一刻度溫差條
-- **升級桌面小工具外觀**：改用與主頁一致的天空漸變與毛玻璃膠囊風格
-- **新增 App 內更新檢查**：設定頁「關於」區支援手動檢查 GitHub Releases 最新版本，App 啟動時靜默檢查一次並透過系統瀏覽器下載 APK
+- **純粹天氣體驗**：全面移除所有新聞／RSS 程式碼與分頁，主頁全屏呈現沉浸式天氣
+- **Living Sky 視覺大改版**：日出／日間／黃昏／夜晚天色演算、滾動視差、動態強調色、自動對比遮罩、溫度 count-up 與省電／減少動畫節能
+- **新增 24 小時時間滑桿（Time Scrubber）** 與 **「今日一句」廣東話智能簡報**
+- **升級 7 日預報「天空色帶」**、**桌面小工具毛玻璃外觀** 與 **App 內更新檢查**
 
 ## 開發環境需求
 
@@ -52,4 +56,4 @@
 ./gradlew assembleDebug
 ```
 
-Debug APK 輸出位置：`app/build/outputs/apk/debug/app-debug.apk`
+Debug APK 輸出位置：`app/build/outputs/apk/debug/app-debug.apk`（發佈檔名：`Weather-v1.5.apk`）

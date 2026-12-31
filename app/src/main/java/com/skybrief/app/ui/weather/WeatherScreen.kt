@@ -419,7 +419,7 @@ private fun ImmersiveWeatherContent(
         modifier = Modifier
             .fillMaxSize()
             .navigationBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (inlineError != null) {
@@ -534,7 +534,7 @@ private fun ImmersiveWeatherContent(
 
         item {
             Text(
-                text = "晴空 SkyLive v${BuildConfig.VERSION_NAME} · 資料來源：Open-Meteo\n更新時間：${report.updatedAtLabel}（${report.timezone}）",
+                text = "Weather v${BuildConfig.VERSION_NAME} · 資料來源：Open-Meteo\n更新時間：${report.updatedAtLabel}（${report.timezone}）",
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.72f),
                 textAlign = TextAlign.Center,
@@ -1641,7 +1641,7 @@ private fun DesktopDisplaySheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "🌟 香港即時天氣桌面小工具（推薦）",
+                        text = "🌟 Weather 即時天氣桌面小工具（推薦）",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                     )
@@ -1660,7 +1660,7 @@ private fun DesktopDisplaySheet(
                             } else {
                                 Toast.makeText(
                                     context,
-                                    "請長按手機桌面空白處 → 新增小工具 → 揀「晴空 SkyLive」",
+                                    "請長按手機桌面空白處 → 新增小工具 → 揀「Weather」",
                                     Toast.LENGTH_LONG,
                                 ).show()
                             }
@@ -1746,7 +1746,7 @@ private fun DesktopDisplaySheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "晴空 SkyLive",
+                                text = "Weather",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )

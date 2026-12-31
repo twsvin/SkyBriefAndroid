@@ -21,7 +21,7 @@ class AppUpdateRepository(
                 val request = Request.Builder()
                     .url(latestReleaseUrl)
                     .header("Accept", "application/vnd.github+json")
-                    .header("User-Agent", "SkyBriefAndroid/$currentVersionName")
+                    .header("User-Agent", "WeatherAndroid/$currentVersionName")
                     .build()
 
                 httpClient.newCall(request).execute().use { response ->
