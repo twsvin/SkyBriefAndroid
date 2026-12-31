@@ -1,7 +1,21 @@
 package com.skybrief.app.ui.weather
 
+import android.Manifest
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -19,13 +34,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,13 +57,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +78,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -57,21 +86,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import android.Manifest
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.Widgets
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
+import com.skybrief.app.BuildConfig
 import com.skybrief.app.data.model.AirQuality
 import com.skybrief.app.data.model.CityLocation
 import com.skybrief.app.data.model.CurrentWeather
@@ -88,11 +103,19 @@ import kotlin.math.roundToInt
 @Composable
 fun WeatherScreen(
     viewModel: WeatherViewModel,
+    atmosphere: SkyAtmosphere,
+    onScrollOffsetChanged: (Float) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showDesktopSheet by remember { mutableStateOf(false) }
+
+    val reduceMotion = rememberReduceMotionEnabled()
+    val colorAnimDuration = if (reduceMotion) 0 else 650
+    val accentColor by animateColorAsState(atmosphere.accent, tween(colorAnimDuration), label = "accent")
+    val accentSoft by animateColorAsState(atmosphere.accentSoft, tween(colorAnimDuration), label = "accentSoft")
+    val onAccent by animateColorAsState(atmosphere.onAccent, tween(colorAnimDuration), label = "onAccent")
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
@@ -131,7 +154,7 @@ fun WeatherScreen(
             .fillMaxSize()
             .statusBarsPadding(),
     ) {
-        // Minimal Floating Transparent Top Header
+        // Floating Transparent Top Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -146,7 +169,7 @@ fun WeatherScreen(
                 Icon(
                     imageVector = if (state.selectedCity.isCurrentGps) Icons.Default.MyLocation else Icons.Default.LocationOn,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = accentColor,
                     modifier = Modifier.size(20.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
@@ -155,7 +178,7 @@ fun WeatherScreen(
                         text = state.selectedCity.name,
                         style = MaterialTheme.typography.titleLarge.copy(
                             shadow = Shadow(
-                                color = Color.Black.copy(alpha = 0.28f),
+                                color = Color.Black.copy(alpha = 0.34f),
                                 offset = Offset(0f, 3f),
                                 blurRadius = 10f,
                             ),
@@ -169,7 +192,7 @@ fun WeatherScreen(
                         Text(
                             text = if (state.isLocating) "正在精準 GPS 定位..." else state.selectedCity.displaySubtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.78f),
+                            color = Color.White.copy(alpha = 0.84f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -179,6 +202,7 @@ fun WeatherScreen(
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassIconButton(
+                    accentColor = accentColor,
                     onClick = {
                         if (viewModel.hasLocationPermission()) {
                             viewModel.locateAndLoadGpsWeather(userInitiated = true)
@@ -194,7 +218,7 @@ fun WeatherScreen(
                 ) {
                     if (state.isLocating) {
                         CircularProgressIndicator(
-                            color = Color.White,
+                            color = accentColor,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(18.dp),
                         )
@@ -207,7 +231,7 @@ fun WeatherScreen(
                         )
                     }
                 }
-                GlassIconButton(onClick = { showDesktopSheet = true }) {
+                GlassIconButton(accentColor = accentColor, onClick = { showDesktopSheet = true }) {
                     Icon(
                         imageVector = Icons.Default.Widgets,
                         contentDescription = "桌面圖示與小工具",
@@ -215,7 +239,7 @@ fun WeatherScreen(
                         modifier = Modifier.size(20.dp),
                     )
                 }
-                GlassIconButton(onClick = viewModel::openSearchDialog) {
+                GlassIconButton(accentColor = accentColor, onClick = viewModel::openSearchDialog) {
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = "搜尋城市",
@@ -223,7 +247,7 @@ fun WeatherScreen(
                         modifier = Modifier.size(20.dp),
                     )
                 }
-                GlassIconButton(onClick = viewModel::refresh) {
+                GlassIconButton(accentColor = accentColor, onClick = viewModel::refresh) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = "重新整理",
@@ -234,7 +258,7 @@ fun WeatherScreen(
             }
         }
 
-        // Translucent City Pills Floating Directly Over the Sky
+        // Translucent City Pills with Dynamic Sky Accent
         LazyRow(
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -244,10 +268,10 @@ fun WeatherScreen(
                 Surface(
                     onClick = { viewModel.selectCity(city) },
                     shape = RoundedCornerShape(50),
-                    color = if (selected) Color.White.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.13f),
+                    color = if (selected) accentSoft else Color(0xFF0A1224).copy(alpha = 0.24f),
                     border = BorderStroke(
                         width = 1.dp,
-                        color = if (selected) Color.White.copy(alpha = 0.60f) else Color.White.copy(alpha = 0.20f),
+                        color = if (selected) accentColor.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.22f),
                     ),
                 ) {
                     Text(
@@ -273,12 +297,12 @@ fun WeatherScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(color = Color.White)
+                            CircularProgressIndicator(color = accentColor)
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
                                 text = "正在取得 ${state.selectedCity.name} 完整氣象數據...",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.9f),
+                                color = Color.White.copy(alpha = 0.92f),
                             )
                         }
                     }
@@ -287,6 +311,8 @@ fun WeatherScreen(
                 state.errorMessage != null && state.report == null -> {
                     WeatherErrorView(
                         message = state.errorMessage ?: "無法載入天氣資料",
+                        accentColor = accentColor,
+                        onAccent = onAccent,
                         onRetry = viewModel::refresh,
                     )
                 }
@@ -294,7 +320,16 @@ fun WeatherScreen(
                 state.report != null -> {
                     ImmersiveWeatherContent(
                         report = state.report!!,
+                        scrubbedHourIndex = state.scrubbedHourIndex,
+                        scrubbedHour = state.scrubbedHour,
+                        accentColor = accentColor,
+                        accentSoft = accentSoft,
+                        onAccent = onAccent,
+                        reduceMotion = reduceMotion,
                         inlineError = state.errorMessage,
+                        onScrubToHour = viewModel::scrubToHour,
+                        onResetScrub = viewModel::resetScrubToNow,
+                        onScrollOffsetChanged = onScrollOffsetChanged,
                         onRetry = viewModel::refresh,
                     )
                 }
@@ -323,14 +358,15 @@ fun WeatherScreen(
 
 @Composable
 private fun GlassIconButton(
+    accentColor: Color,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = Color.White.copy(alpha = 0.16f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+        color = Color(0xFF0A1224).copy(alpha = 0.28f),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
         modifier = Modifier.size(38.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -342,20 +378,43 @@ private fun GlassIconButton(
 @Composable
 private fun ImmersiveWeatherContent(
     report: WeatherReport,
+    scrubbedHourIndex: Int?,
+    scrubbedHour: HourlyForecast?,
+    accentColor: Color,
+    accentSoft: Color,
+    onAccent: Color,
+    reduceMotion: Boolean,
     inlineError: String?,
+    onScrubToHour: (Int) -> Unit,
+    onResetScrub: () -> Unit,
+    onScrollOffsetChanged: (Float) -> Unit,
     onRetry: () -> Unit,
 ) {
     val weekMin = report.daily.minOfOrNull { it.minTempC } ?: report.current.todayMinC
     val weekMax = report.daily.maxOfOrNull { it.maxTempC } ?: report.current.todayMaxC
+    val dailyBrief = remember(report) { DailyBriefGenerator.generate(report) }
+
+    val listState = rememberLazyListState()
+    val scrollOffset by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex * 260f + listState.firstVisibleItemScrollOffset.toFloat()
+        }
+    }
+    LaunchedEffect(scrollOffset) {
+        onScrollOffsetChanged(scrollOffset)
+    }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 108.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (inlineError != null) {
             item {
-                GlassPanel(cornerRadius = 18.dp, contentPadding = 12.dp) {
+                GlassPanel(cornerRadius = 24.dp, contentPadding = 14.dp, accentColor = accentColor) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -368,138 +427,317 @@ private fun ImmersiveWeatherContent(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = onRetry) {
-                            Text("重試", color = Color.White)
+                            Text("重試", color = accentColor, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
             }
         }
 
-        // 1. Open-Sky Hero Temperature Stage (No enclosing box!)
+        // 1. 「今日一句」Local Cantonese Smart Briefing Card at top of home screen
         item {
-            OpenSkyHeroStage(
-                current = report.current,
-                airQuality = report.airQuality,
+            DailyBriefCard(
+                brief = dailyBrief,
+                accentColor = accentColor,
+                accentSoft = accentSoft,
             )
         }
 
-        // 2. 24-Hour Trend Curve & Strip
+        // 2. Living Sky Open-Air Hero Temperature Stage (supports Time Scrubber live preview!)
+        item {
+            OpenSkyHeroStage(
+                cityName = report.city.name,
+                current = report.current,
+                airQuality = report.airQuality,
+                scrubbedHour = scrubbedHour,
+                accentColor = accentColor,
+                accentSoft = accentSoft,
+                onAccent = onAccent,
+                reduceMotion = reduceMotion,
+                onResetScrub = onResetScrub,
+            )
+        }
+
+        // 3. Interactive 24-Hour Time Scrubber
         if (report.hourly.isNotEmpty()) {
             item {
-                HourlyGlassSection(hourly = report.hourly)
-            }
-        }
-
-        // 3. Sunrise & Sunset Solar Arc
-        item {
-            SunriseSunsetGlassSection(current = report.current)
-        }
-
-        // 4. 7-Day Forecast
-        if (report.daily.isNotEmpty()) {
-            item {
-                DailyGlassSection(
-                    daily = report.daily,
-                    weekMin = weekMin,
-                    weekMax = weekMax,
+                HourlyTimeScrubberSection(
+                    hourly = report.hourly,
+                    sunriseLabel = report.current.sunriseTimeLabel,
+                    sunsetLabel = report.current.sunsetTimeLabel,
+                    scrubbedHourIndex = scrubbedHourIndex,
+                    accentColor = accentColor,
+                    accentSoft = accentSoft,
+                    onAccent = onAccent,
+                    onScrubToHour = onScrubToHour,
+                    onResetScrub = onResetScrub,
                 )
             }
         }
 
-        // 5. Barometer (Pressure) & Wind Direction Compass
-        item {
-            BarometerAndWindGlassSection(current = report.current)
-        }
-
-        // 6. Air Quality (AQI / PM2.5 / PM10)
-        if (report.airQuality != null) {
+        // 4. 7-Day Forecast with Sky Ribbon & Aligned Range Bar
+        if (report.daily.isNotEmpty()) {
             item {
-                AirQualityGlassSection(airQuality = report.airQuality)
+                DailySkyRibbonSection(
+                    daily = report.daily,
+                    currentTempC = report.current.temperatureC,
+                    weekMin = weekMin,
+                    weekMax = weekMax,
+                    accentColor = accentColor,
+                )
             }
         }
 
-        // 7. Comprehensive Atmospheric Metrics (UV, Humidity/Dew Point, Visibility, Cloud Cover, Precipitation)
+        // 5. Sunrise & Sunset Solar Arc
         item {
-            AtmosphereDetailsGlassSection(current = report.current)
+            SunriseSunsetGlassSection(
+                current = report.current,
+                accentColor = accentColor,
+            )
+        }
+
+        // 6. Barometer (Pressure) & Wind Direction Compass
+        item {
+            BarometerAndWindGlassSection(
+                current = report.current,
+                accentColor = accentColor,
+            )
+        }
+
+        // 7. Air Quality (AQI / PM2.5 / PM10)
+        if (report.airQuality != null) {
+            item {
+                AirQualityGlassSection(
+                    airQuality = report.airQuality,
+                    accentColor = accentColor,
+                )
+            }
+        }
+
+        // 8. Comprehensive Atmospheric Metrics
+        item {
+            AtmosphereDetailsGlassSection(
+                current = report.current,
+                accentColor = accentColor,
+            )
         }
 
         item {
             Text(
-                text = "晴報 SkyBrief v${com.skybrief.app.BuildConfig.VERSION_NAME} · 資料來源：Open-Meteo\n更新時間：${report.updatedAtLabel}（${report.timezone}）",
+                text = "晴報 SkyBrief v${BuildConfig.VERSION_NAME} · 資料來源：Open-Meteo\n更新時間：${report.updatedAtLabel}（${report.timezone}）",
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.65f),
+                color = Color.White.copy(alpha = 0.72f),
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = 6.dp),
             )
         }
     }
 }
 
 @Composable
+private fun DailyBriefCard(
+    brief: DailyBrief,
+    accentColor: Color,
+    accentSoft: Color,
+) {
+    GlassPanel(
+        cornerRadius = 24.dp,
+        contentPadding = 16.dp,
+        accentColor = accentColor,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.AutoAwesome,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = "今日一句",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = accentColor,
+            )
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = accentSoft,
+                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+            ) {
+                Text(
+                    text = brief.badge,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = brief.sentence,
+            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+            fontWeight = FontWeight.Medium,
+            color = Color.White.copy(alpha = 0.96f),
+        )
+    }
+}
+
+@Composable
 private fun OpenSkyHeroStage(
+    cityName: String,
     current: CurrentWeather,
     airQuality: AirQuality?,
+    scrubbedHour: HourlyForecast?,
+    accentColor: Color,
+    accentSoft: Color,
+    onAccent: Color,
+    reduceMotion: Boolean,
+    onResetScrub: () -> Unit,
 ) {
+    val isPreview = scrubbedHour != null
+    val targetTemp = (scrubbedHour?.temperatureC ?: current.temperatureC).toFloat()
+    val animatedTemp by animateFloatAsState(
+        targetValue = targetTemp,
+        animationSpec = tween(
+            durationMillis = if (reduceMotion) 0 else 480,
+            easing = FastOutSlowInEasing,
+        ),
+        label = "heroTempCountUp",
+    )
+    val displayEmoji = scrubbedHour?.condition?.emoji ?: current.condition.emoji
+    val displayCondition = scrubbedHour?.condition?.label ?: current.condition.label
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 12.dp, bottom = 8.dp),
+            .padding(top = 6.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // Preview indicator pill + one-tap "而家" return button when scrubbing
+        AnimatedVisibility(
+            visible = isPreview,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            if (scrubbedHour != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(bottom = 8.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xFF0A1224).copy(alpha = 0.44f),
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.72f)),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Schedule,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = "預覽 ${scrubbedHour.hourLabel} · $cityName",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onResetScrub,
+                        shape = RoundedCornerShape(50),
+                        color = accentColor,
+                    ) {
+                        Text(
+                            text = "而家",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = onAccent,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                        )
+                    }
+                }
+            }
+        }
+
         Text(
-            text = current.condition.emoji,
-            fontSize = 42.sp,
+            text = displayEmoji,
+            fontSize = 44.sp,
         )
         Row(
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.Center,
         ) {
             Text(
-                text = "${current.temperatureC.roundToInt()}",
+                text = "${animatedTemp.roundToInt()}",
                 style = TextStyle(
-                    fontSize = 86.sp,
+                    fontSize = 94.sp,
                     fontWeight = FontWeight.ExtraLight,
                     color = Color.White,
                     shadow = Shadow(
-                        color = Color.Black.copy(alpha = 0.24f),
+                        color = Color.Black.copy(alpha = 0.34f),
                         offset = Offset(0f, 6f),
-                        blurRadius = 20f,
+                        blurRadius = 22f,
                     ),
                 ),
             )
             Text(
                 text = "°",
                 style = TextStyle(
-                    fontSize = 36.sp,
+                    fontSize = 38.sp,
                     fontWeight = FontWeight.Light,
-                    color = Color.White,
+                    color = accentColor,
                 ),
-                modifier = Modifier.padding(top = 12.dp),
+                modifier = Modifier.padding(top = 14.dp),
             )
         }
 
         Text(
-            text = "${current.condition.label} · 體感 ${current.apparentTemperatureC.roundToInt()}°",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Medium,
-            color = Color.White.copy(alpha = 0.95f),
+            text = if (scrubbedHour != null) {
+                "$displayCondition · 降雨機率 ${scrubbedHour.precipitationProbability}%"
+            } else {
+                "$displayCondition · 體感 ${current.apparentTemperatureC.roundToInt()}°"
+            },
+            style = MaterialTheme.typography.titleMedium.copy(
+                shadow = Shadow(
+                    color = Color.Black.copy(alpha = 0.30f),
+                    offset = Offset(0f, 2f),
+                    blurRadius = 8f,
+                ),
+            ),
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "最高 ${current.todayMaxC.roundToInt()}°  ·  最低 ${current.todayMinC.roundToInt()}°",
+            text = if (scrubbedHour != null && scrubbedHour.uvIndex > 0.1) {
+                "預報時段 UV ${String.format(Locale.US, "%.1f", scrubbedHour.uvIndex)}  ·  今日 ${current.todayMinC.roundToInt()}°–${current.todayMaxC.roundToInt()}°"
+            } else {
+                "最高 ${current.todayMaxC.roundToInt()}°  ·  最低 ${current.todayMinC.roundToInt()}°"
+            },
             style = MaterialTheme.typography.bodyMedium,
-            color = Color.White.copy(alpha = 0.82f),
+            color = Color.White.copy(alpha = 0.88f),
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // Airy Quick Summary Capsule floating in open air
+        // Frosted Quick Summary Capsule floating in open sky
         Surface(
             shape = RoundedCornerShape(50),
-            color = Color.White.copy(alpha = 0.15f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+            color = Color(0xFF0A1224).copy(alpha = 0.30f),
+            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.34f)),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -531,57 +769,167 @@ private fun OpenSkyHeroStage(
 }
 
 @Composable
-private fun HourlyGlassSection(hourly: List<HourlyForecast>) {
-    GlassPanel {
+private fun HourlyTimeScrubberSection(
+    hourly: List<HourlyForecast>,
+    sunriseLabel: String,
+    sunsetLabel: String,
+    scrubbedHourIndex: Int?,
+    accentColor: Color,
+    accentSoft: Color,
+    onAccent: Color,
+    onScrubToHour: (Int) -> Unit,
+    onResetScrub: () -> Unit,
+) {
+    val activeIndex = (scrubbedHourIndex ?: 0).coerceIn(0, hourly.lastIndex)
+    val isScrubbing = scrubbedHourIndex != null && scrubbedHourIndex > 0
+    val sunriseIdx = remember(hourly, sunriseLabel) {
+        TimeScrubberHelper.findEventHourIndex(hourly, sunriseLabel)
+    }
+    val sunsetIdx = remember(hourly, sunsetLabel) {
+        TimeScrubberHelper.findEventHourIndex(hourly, sunsetLabel)
+    }
+    val hasRainPeriod = remember(hourly) { hourly.any { TimeScrubberHelper.isRainyHour(it) } }
+    val rowState = rememberLazyListState()
+
+    LaunchedEffect(activeIndex) {
+        rowState.animateScrollToItem((activeIndex - 1).coerceAtLeast(0))
+    }
+
+    GlassPanel(cornerRadius = 26.dp, accentColor = accentColor) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "⏱️ 未來 24 小時趨勢",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White.copy(alpha = 0.90f),
-            )
-            Text(
-                text = "逐小時氣溫與降雨",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.70f),
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-
-        HourlyTemperatureCurve(
-            temperatures = hourly.map { it.temperatureC },
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(hourly, key = { it.timeIso }) { item ->
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.width(48.dp),
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "⏱️ 24 小時時間滑桿",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                )
+                Text(
+                    text = if (isScrubbing) {
+                        val h = hourly[activeIndex]
+                        "正在預覽 ${h.hourLabel}（${h.condition.label} ${h.temperatureC.roundToInt()}°）"
+                    } else {
+                        "拖動時間軸預覽各時段溫度與天色"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.78f),
+                )
+            }
+            if (isScrubbing) {
+                Surface(
+                    onClick = onResetScrub,
+                    shape = RoundedCornerShape(50),
+                    color = accentColor,
                 ) {
                     Text(
-                        text = item.hourLabel,
+                        text = "返回而家",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.78f),
+                        fontWeight = FontWeight.Bold,
+                        color = onAccent,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     )
-                    Text(text = item.condition.emoji, fontSize = 20.sp)
-                    Text(
-                        text = "${item.temperatureC.roundToInt()}°",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                    )
-                    Text(
-                        text = if (item.precipitationProbability > 0) "${item.precipitationProbability}%" else " ",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFBAE6FD),
-                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Interactive draggable 24h timeline canvas with rain periods & sunrise/sunset markers
+        HourlyTimeScrubberCanvas(
+            hourly = hourly,
+            selectedIndex = activeIndex,
+            sunriseIndex = sunriseIdx,
+            sunsetIndex = sunsetIdx,
+            accentColor = accentColor,
+            onSelectIndex = onScrubToHour,
+        )
+
+        // Legend for Sunrise / Sunset / Rain markers
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp, bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (sunriseLabel != "--:--") {
+                Text(
+                    text = "🌅 日出 $sunriseLabel",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFFDE68A),
+                )
+            }
+            if (sunsetLabel != "--:--") {
+                Text(
+                    text = "🌇 日落 $sunsetLabel",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFFDBA74),
+                )
+            }
+            if (hasRainPeriod) {
+                Text(
+                    text = "💧 藍色區間有雨",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF7DD3FC),
+                )
+            }
+        }
+
+        // Tappable synced 24-hour strip
+        LazyRow(
+            state = rowState,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            itemsIndexed(hourly, key = { _, item -> item.timeIso }) { index, item ->
+                val selected = index == activeIndex
+                val isRain = TimeScrubberHelper.isRainyHour(item)
+                Surface(
+                    onClick = { onScrubToHour(index) },
+                    shape = RoundedCornerShape(18.dp),
+                    color = when {
+                        selected -> accentSoft
+                        isRain -> Color(0xFF38BDF8).copy(alpha = 0.14f)
+                        else -> Color.White.copy(alpha = 0.06f)
+                    },
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = when {
+                            selected -> accentColor.copy(alpha = 0.90f)
+                            isRain -> Color(0xFF7DD3FC).copy(alpha = 0.35f)
+                            else -> Color.White.copy(alpha = 0.12f)
+                        },
+                    ),
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .width(56.dp)
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                    ) {
+                        Text(
+                            text = if (index == 0) "而家" else item.hourLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) accentColor else Color.White.copy(alpha = 0.84f),
+                        )
+                        Text(text = item.condition.emoji, fontSize = 20.sp)
+                        Text(
+                            text = "${item.temperatureC.roundToInt()}°",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                        )
+                        Text(
+                            text = if (item.precipitationProbability > 0) "${item.precipitationProbability}%" else " ",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF93C5FD),
+                        )
+                    }
                 }
             }
         }
@@ -589,8 +937,130 @@ private fun HourlyGlassSection(hourly: List<HourlyForecast>) {
 }
 
 @Composable
-private fun SunriseSunsetGlassSection(current: CurrentWeather) {
-    GlassPanel {
+private fun DailySkyRibbonSection(
+    daily: List<DailyForecast>,
+    currentTempC: Double,
+    weekMin: Double,
+    weekMax: Double,
+    accentColor: Color,
+) {
+    val span = (weekMax - weekMin).coerceAtLeast(1.0)
+    val currentFraction = ((currentTempC - weekMin) / span).toFloat().coerceIn(0f, 1f)
+
+    GlassPanel(cornerRadius = 26.dp, accentColor = accentColor) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "📅 未來 7 天天空預報",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+            )
+            Text(
+                text = "天空色帶 · 統一溫標",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.72f),
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+
+        daily.forEachIndexed { index, item ->
+            val ribbonColors = remember(item.condition.themeType) {
+                SkyAtmosphereResolver.skyRibbonColors(item.condition.themeType)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Sky Ribbon Swatch representing that day's weather sky gradient
+                Box(
+                    modifier = Modifier
+                        .width(44.dp)
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Brush.linearGradient(ribbonColors))
+                        .border(1.dp, Color.White.copy(alpha = 0.32f), RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = item.condition.emoji,
+                        fontSize = 16.sp,
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Column(modifier = Modifier.width(56.dp)) {
+                    Text(
+                        text = item.dayLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (index == 0) FontWeight.Bold else FontWeight.SemiBold,
+                        color = if (index == 0) accentColor else Color.White,
+                    )
+                    if (item.precipitationProbabilityMax >= 15) {
+                        Text(
+                            text = "💧${item.precipitationProbabilityMax}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF93C5FD),
+                        )
+                    } else {
+                        Text(
+                            text = item.condition.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.68f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                Text(
+                    text = "${item.minTempC.roundToInt()}°",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.78f),
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.width(34.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+
+                TemperatureRangeBar(
+                    startFraction = ((item.minTempC - weekMin) / span).toFloat().coerceIn(0f, 1f),
+                    endFraction = ((item.maxTempC - weekMin) / span).toFloat().coerceIn(0f, 1f),
+                    currentMarkerFraction = if (index == 0) currentFraction else null,
+                    accentColor = accentColor,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(8.dp),
+                )
+
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "${item.maxTempC.roundToInt()}°",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.width(34.dp),
+                )
+            }
+            if (index < daily.lastIndex) {
+                HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SunriseSunsetGlassSection(
+    current: CurrentWeather,
+    accentColor: Color,
+) {
+    GlassPanel(cornerRadius = 26.dp, accentColor = accentColor) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -600,7 +1070,7 @@ private fun SunriseSunsetGlassSection(current: CurrentWeather) {
                 text = "🌅 日出日落軌跡",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = Color.White.copy(alpha = 0.90f),
+                color = Color.White,
             )
             Text(
                 text = "日照 ${current.daylightDurationLabel}",
@@ -609,7 +1079,7 @@ private fun SunriseSunsetGlassSection(current: CurrentWeather) {
             )
         }
 
-        SunArcCanvas(progress = current.sunProgress)
+        SunArcCanvas(progress = current.sunProgress, accentColor = accentColor)
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -632,9 +1102,11 @@ private fun SunriseSunsetGlassSection(current: CurrentWeather) {
             Text(
                 text = current.solarStatusLabel,
                 style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.88f),
+                color = Color.White.copy(alpha = 0.90f),
                 textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 8.dp),
             )
             Column(horizontalAlignment = Alignment.End) {
                 Text(
@@ -654,97 +1126,11 @@ private fun SunriseSunsetGlassSection(current: CurrentWeather) {
 }
 
 @Composable
-private fun DailyGlassSection(
-    daily: List<DailyForecast>,
-    weekMin: Double,
-    weekMax: Double,
+private fun BarometerAndWindGlassSection(
+    current: CurrentWeather,
+    accentColor: Color,
 ) {
-    val span = (weekMax - weekMin).coerceAtLeast(1.0)
-
-    GlassPanel {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "📅 未來 7 天預報",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White.copy(alpha = 0.90f),
-            )
-            Text(
-                text = "最低 / 最高溫",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.70f),
-            )
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-
-        daily.forEachIndexed { index, item ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = item.dayLabel,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
-                    modifier = Modifier.width(44.dp),
-                )
-                Text(
-                    text = item.condition.emoji,
-                    fontSize = 20.sp,
-                    modifier = Modifier.width(32.dp),
-                )
-                Text(
-                    text = if (item.precipitationProbabilityMax >= 15) {
-                        "💧${item.precipitationProbabilityMax}%"
-                    } else {
-                        ""
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFBAE6FD),
-                    modifier = Modifier.width(48.dp),
-                )
-                Text(
-                    text = "${item.minTempC.roundToInt()}°",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.74f),
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.width(34.dp),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                TemperatureRangeBar(
-                    startFraction = ((item.minTempC - weekMin) / span).toFloat().coerceIn(0f, 1f),
-                    endFraction = ((item.maxTempC - weekMin) / span).toFloat().coerceIn(0f, 1f),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(6.dp),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "${item.maxTempC.roundToInt()}°",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.width(34.dp),
-                )
-            }
-            if (index < daily.lastIndex) {
-                HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
-            }
-        }
-    }
-}
-
-@Composable
-private fun BarometerAndWindGlassSection(current: CurrentWeather) {
-    GlassPanel {
+    GlassPanel(cornerRadius = 26.dp, accentColor = accentColor) {
         // Barometer Row
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -756,7 +1142,7 @@ private fun BarometerAndWindGlassSection(current: CurrentWeather) {
                     text = "🧭 氣壓（海平面 / 地表）",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = 0.90f),
+                    color = Color.White,
                 )
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
@@ -769,27 +1155,27 @@ private fun BarometerAndWindGlassSection(current: CurrentWeather) {
                     Text(
                         text = "hPa",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.78f),
+                        color = Color.White.copy(alpha = 0.80f),
                         modifier = Modifier.padding(bottom = 5.dp),
                     )
                 }
                 Text(
                     text = WeatherMetricsHelper.pressureStatusLabel(current.pressureMslHpa),
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.85f),
+                    color = Color.White.copy(alpha = 0.86f),
                 )
                 Text(
                     text = "地表氣壓 ${current.surfacePressureHpa.roundToInt()} hPa",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.65f),
+                    color = Color.White.copy(alpha = 0.68f),
                 )
             }
-            BarometerGaugeCanvas(pressureHpa = current.pressureMslHpa)
+            BarometerGaugeCanvas(pressureHpa = current.pressureMslHpa, accentColor = accentColor)
         }
 
         HorizontalDivider(
             modifier = Modifier.padding(vertical = 14.dp),
-            color = Color.White.copy(alpha = 0.16f),
+            color = Color.White.copy(alpha = 0.14f),
         )
 
         // Wind & Compass Row
@@ -803,7 +1189,7 @@ private fun BarometerAndWindGlassSection(current: CurrentWeather) {
                     text = "💨 風速、陣風與風向",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = 0.90f),
+                    color = Color.White,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -816,12 +1202,13 @@ private fun BarometerAndWindGlassSection(current: CurrentWeather) {
                     Text(
                         text = "km/h",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.78f),
+                        color = Color.White.copy(alpha = 0.80f),
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = Color.White.copy(alpha = 0.18f),
+                        color = accentColor.copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
                     ) {
                         Text(
                             text = current.windDirectionLabel,
@@ -834,22 +1221,25 @@ private fun BarometerAndWindGlassSection(current: CurrentWeather) {
                 Text(
                     text = "陣風 ${current.windGustsKmh.roundToInt()} km/h",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.85f),
+                    color = Color.White.copy(alpha = 0.86f),
                 )
                 Text(
                     text = "風向角 ${current.windDirectionDeg}°",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.65f),
+                    color = Color.White.copy(alpha = 0.68f),
                 )
             }
-            WindCompassCanvas(degrees = current.windDirectionDeg)
+            WindCompassCanvas(degrees = current.windDirectionDeg, accentColor = accentColor)
         }
     }
 }
 
 @Composable
-private fun AirQualityGlassSection(airQuality: AirQuality) {
-    GlassPanel {
+private fun AirQualityGlassSection(
+    airQuality: AirQuality,
+    accentColor: Color,
+) {
+    GlassPanel(cornerRadius = 26.dp, accentColor = accentColor) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -859,11 +1249,12 @@ private fun AirQualityGlassSection(airQuality: AirQuality) {
                 text = "🌿 空氣質素（US AQI）",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = Color.White.copy(alpha = 0.90f),
+                color = Color.White,
             )
             Surface(
                 shape = RoundedCornerShape(50),
-                color = Color.White.copy(alpha = 0.22f),
+                color = accentColor.copy(alpha = 0.22f),
+                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.42f)),
             ) {
                 Text(
                     text = "${airQuality.usAqi} · ${airQuality.levelLabel}",
@@ -905,13 +1296,16 @@ private fun AirQualityGlassSection(airQuality: AirQuality) {
 }
 
 @Composable
-private fun AtmosphereDetailsGlassSection(current: CurrentWeather) {
-    GlassPanel {
+private fun AtmosphereDetailsGlassSection(
+    current: CurrentWeather,
+    accentColor: Color,
+) {
+    GlassPanel(cornerRadius = 26.dp, accentColor = accentColor) {
         Text(
             text = "📊 詳細大氣數據",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
-            color = Color.White.copy(alpha = 0.90f),
+            color = Color.White,
         )
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -923,7 +1317,7 @@ private fun AtmosphereDetailsGlassSection(current: CurrentWeather) {
             Text(
                 text = "☀️ 紫外線指數（即時 / 今日最高）",
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.80f),
+                color = Color.White.copy(alpha = 0.82f),
             )
             Text(
                 text = "${String.format(Locale.US, "%.1f", current.uvIndexNow)} / ${String.format(Locale.US, "%.1f", current.uvIndexMaxToday)}（${WeatherMetricsHelper.uvLevelLabel(current.uvIndexMaxToday)}）",
@@ -946,7 +1340,7 @@ private fun AtmosphereDetailsGlassSection(current: CurrentWeather) {
 
         HorizontalDivider(
             modifier = Modifier.padding(vertical = 12.dp),
-            color = Color.White.copy(alpha = 0.16f),
+            color = Color.White.copy(alpha = 0.14f),
         )
 
         Row(
@@ -993,7 +1387,7 @@ private fun AtmosphereStatItem(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.72f),
+            color = Color.White.copy(alpha = 0.74f),
         )
         Text(
             text = value,
@@ -1008,15 +1402,18 @@ private fun AtmosphereStatItem(
 private fun TemperatureRangeBar(
     startFraction: Float,
     endFraction: Float,
+    currentMarkerFraction: Float? = null,
+    accentColor: Color = Color(0xFFFDBA74),
     modifier: Modifier = Modifier,
 ) {
     val safeStart = startFraction.coerceIn(0f, 0.88f)
-    val safeWidth = (endFraction - safeStart).coerceIn(0.14f, 1f - safeStart)
+    val safeWidth = (endFraction - safeStart).coerceIn(0.12f, 1f - safeStart)
 
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(50))
-            .background(Color.White.copy(alpha = 0.22f)),
+            .background(Color.White.copy(alpha = 0.20f)),
+        contentAlignment = Alignment.CenterStart,
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
             if (safeStart > 0f) {
@@ -1029,7 +1426,7 @@ private fun TemperatureRangeBar(
                     .clip(RoundedCornerShape(50))
                     .background(
                         Brush.horizontalGradient(
-                            listOf(Color(0xFF7DD3FC), Color(0xFFFDBA74)),
+                            listOf(Color(0xFF7DD3FC), accentColor, Color(0xFFFB923C)),
                         ),
                     ),
             )
@@ -1038,12 +1435,29 @@ private fun TemperatureRangeBar(
                 Spacer(modifier = Modifier.weight(remaining))
             }
         }
+        if (currentMarkerFraction != null) {
+            androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                val x = (size.width * currentMarkerFraction.coerceIn(0.04f, 0.96f))
+                drawCircle(
+                    color = Color(0xFF0F172A),
+                    radius = size.height * 0.56f,
+                    center = Offset(x, size.height / 2f),
+                )
+                drawCircle(
+                    color = Color.White,
+                    radius = size.height * 0.38f,
+                    center = Offset(x, size.height / 2f),
+                )
+            }
+        }
     }
 }
 
 @Composable
 private fun WeatherErrorView(
     message: String,
+    accentColor: Color,
+    onAccent: Color,
     onRetry: () -> Unit,
 ) {
     Box(
@@ -1052,7 +1466,7 @@ private fun WeatherErrorView(
             .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        GlassPanel(modifier = Modifier.fillMaxWidth()) {
+        GlassPanel(modifier = Modifier.fillMaxWidth(), accentColor = accentColor) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1068,14 +1482,14 @@ private fun WeatherErrorView(
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.82f),
+                    color = Color.White.copy(alpha = 0.84f),
                     textAlign = TextAlign.Center,
                 )
                 Button(
                     onClick = onRetry,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White,
-                        contentColor = Color(0xFF0F172A),
+                        containerColor = accentColor,
+                        contentColor = onAccent,
                     ),
                 ) {
                     Text("重新嘗試", fontWeight = FontWeight.SemiBold)
@@ -1202,7 +1616,7 @@ private fun DesktopDisplaySheet(
 
             // Option 1: One-tap Pin Live HK Weather Widget (never disappears on launcher!)
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -1244,7 +1658,7 @@ private fun DesktopDisplaySheet(
 
             // Option 2: Dynamic Launcher App Icon toggle
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -1296,4 +1710,3 @@ private fun DesktopDisplaySheet(
         }
     }
 }
-

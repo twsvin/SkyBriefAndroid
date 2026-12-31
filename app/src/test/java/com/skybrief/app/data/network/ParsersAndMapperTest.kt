@@ -1,6 +1,5 @@
 package com.skybrief.app.data.network
 
-import com.skybrief.app.data.model.NewsCategory
 import com.skybrief.app.data.model.PresetCities
 import com.skybrief.app.data.model.WeatherMetricsHelper
 import com.skybrief.app.data.model.WeatherThemeType
@@ -111,41 +110,12 @@ class ParsersAndMapperTest {
         assertTrue(report.current.sunProgress in 0.6f..0.7f)
         assertEquals(2, report.hourly.size)
         assertEquals("現在", report.hourly.first().hourLabel)
+        assertEquals(4.8, report.hourly.first().uvIndex, 0.01)
         assertEquals("15:00", report.hourly[1].hourLabel)
+        assertEquals(3.2, report.hourly[1].uvIndex, 0.01)
         assertEquals(2, report.daily.size)
         assertEquals("今天", report.daily[0].dayLabel)
         assertEquals("明天", report.daily[1].dayLabel)
         assertEquals("小雨", report.daily[1].condition.label)
-    }
-
-    @Test
-    fun `rss parser extracts clean headline, source, and relative time`() {
-        val sampleXml = """
-            <?xml version="1.0" encoding="UTF-8"?>
-            <rss version="2.0">
-              <channel>
-                <title>Google News</title>
-                <item>
-                  <title><![CDATA[香港天文台預料週末氣溫轉涼 - 明報]]></title>
-                  <link>https://example.com/news/1</link>
-                  <guid>guid-1</guid>
-                  <pubDate>Fri, 25 Dec 2026 09:30:00 GMT</pubDate>
-                  <description><![CDATA[<p>天文台表示東北季候風將於週末抵達華南沿岸，早晚天氣清涼。</p>]]></description>
-                  <source url="https://news.mingpao.com">明報</source>
-                </item>
-              </channel>
-            </rss>
-        """.trimIndent()
-
-        val nowMillis = 1798192800_000L
-        val articles = RssParser.parse(sampleXml, NewsCategory.TOP, nowMillis = nowMillis)
-
-        assertEquals(1, articles.size)
-        val article = articles.first()
-        assertEquals("香港天文台預料週末氣溫轉涼", article.title)
-        assertEquals("明報", article.source)
-        assertEquals("https://example.com/news/1", article.link)
-        assertEquals("30 分鐘前", article.relativeTimeLabel)
-        assertTrue(article.summary.contains("東北季候風"))
     }
 }

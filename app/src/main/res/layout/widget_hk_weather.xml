@@ -8,8 +8,8 @@
     android:orientation="horizontal"
     android:paddingLeft="16dp"
     android:paddingRight="16dp"
-    android:paddingTop="10dp"
-    android:paddingBottom="10dp">
+    android:paddingTop="12dp"
+    android:paddingBottom="12dp">
 
     <LinearLayout
         android:layout_width="0dp"
@@ -21,14 +21,17 @@
             android:id="@+id/widget_city"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
             android:text="香港"
-            android:textColor="#CCFFFFFF"
+            android:textColor="#E6FFFFFF"
             android:textSize="12sp"
             android:textStyle="bold" />
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
             android:gravity="bottom"
             android:orientation="horizontal">
 
@@ -36,35 +39,50 @@
                 android:id="@+id/widget_temp"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-light"
+                android:shadowColor="#4D000000"
+                android:shadowDy="2"
+                android:shadowRadius="6"
                 android:text="--°"
                 android:textColor="#FFFFFF"
-                android:textSize="28sp"
-                android:textStyle="bold" />
+                android:textSize="32sp" />
 
             <TextView
                 android:id="@+id/widget_condition"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:layout_marginBottom="4dp"
+                android:layout_marginStart="8dp"
+                android:layout_marginBottom="5dp"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:text="載入中"
-                android:textColor="#E6FFFFFF"
-                android:textSize="13sp" />
+                android:textColor="#F2FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/widget_meta"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="@drawable/widget_glass_pill"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingLeft="9dp"
+            android:paddingRight="9dp"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
             android:text="晴報 SkyBrief"
-            android:textColor="#AAFFFFFF"
-            android:textSize="11sp" />
+            android:textColor="#E6FFFFFF"
+            android:textSize="10sp" />
     </LinearLayout>
 
     <TextView
         android:id="@+id/widget_emoji"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
         android:text="⛅"
-        android:textSize="34sp" />
+        android:textSize="36sp" />
 </LinearLayout>

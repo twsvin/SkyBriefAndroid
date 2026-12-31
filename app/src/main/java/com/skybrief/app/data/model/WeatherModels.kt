@@ -246,6 +246,8 @@ data class HourlyForecast(
     val temperatureC: Double,
     val precipitationProbability: Int,
     val condition: WeatherCondition,
+    val uvIndex: Double = 0.0,
+    val isDay: Boolean = true,
 )
 
 data class DailyForecast(

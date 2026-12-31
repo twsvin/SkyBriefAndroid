@@ -1,9 +1,16 @@
 package com.skybrief.app.ui.weather
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -12,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,8 +32,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.skybrief.app.data.model.WeatherThemeType
 import kotlin.math.PI
 import kotlin.math.roundToInt
@@ -49,56 +61,137 @@ private data class DropSeed(val x: Float, val yOffset: Float, val length: Float,
 private data class FlakeSeed(val x: Float, val yOffset: Float, val radius: Float, val speed: Float, val swayPhase: Float, val alpha: Float)
 
 @Composable
+fun rememberReduceMotionEnabled(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        val animScale = runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }.getOrDefault(1f)
+        val transitionScale = runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.TRANSITION_ANIMATION_SCALE, 1f)
+        }.getOrDefault(1f)
+        animScale <= 0.01f || transitionScale <= 0.01f
+    }
+}
+
+@Composable
+private fun rememberSkyMotionActive(): Boolean {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val reduceMotion = rememberReduceMotionEnabled()
+
+    var isResumed by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    var isPowerSave by remember {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        mutableStateOf(pm?.isPowerSaveMode == true)
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isResumed = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> isResumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    DisposableEffect(context) {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                isPowerSave = pm?.isPowerSaveMode == true
+            }
+        }
+        val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        runCatching { context.registerReceiver(receiver, filter) }
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
+    return isResumed && !isPowerSave && !reduceMotion
+}
+
+@Composable
 fun AnimatedWeatherBackground(
-    themeType: WeatherThemeType,
+    atmosphere: SkyAtmosphere,
+    scrollOffsetProvider: () -> Float = { 0f },
     modifier: Modifier = Modifier,
 ) {
-    val targetPalette = remember(themeType) { skyPaletteFor(themeType) }
-    val topColor by animateColorAsState(targetPalette[0], tween(900), label = "skyTop")
-    val midColor by animateColorAsState(targetPalette[1], tween(900), label = "skyMid")
-    val bottomColor by animateColorAsState(targetPalette[2], tween(900), label = "skyBottom")
+    val themeType = atmosphere.themeType
+    val timePhase = atmosphere.timePhase
+    val reduceMotion = rememberReduceMotionEnabled()
+    val motionActive = rememberSkyMotionActive()
+    val transitionDuration = if (reduceMotion) 0 else 750
 
-    // Generate procedural fBm volumetric cloud sprites off the main thread and cache per weather theme
+    val topColor by animateColorAsState(atmosphere.skyTop, tween(transitionDuration), label = "skyTop")
+    val midColor by animateColorAsState(atmosphere.skyMid, tween(transitionDuration), label = "skyMid")
+    val bottomColor by animateColorAsState(atmosphere.skyBottom, tween(transitionDuration), label = "skyBottom")
+
+    val scrimTopAlpha by animateFloatAsState(atmosphere.scrimTopAlpha, tween(transitionDuration), label = "scrimTop")
+    val scrimMidAlpha by animateFloatAsState(atmosphere.scrimMidAlpha, tween(transitionDuration), label = "scrimMid")
+    val scrimBottomAlpha by animateFloatAsState(atmosphere.scrimBottomAlpha, tween(transitionDuration), label = "scrimBottom")
+
+    // Generate procedural fBm volumetric cloud sprites off the main thread and cache per (theme, timePhase)
     var cloudSprites by remember { mutableStateOf<List<ImageBitmap>>(emptyList()) }
-    LaunchedEffect(themeType) {
+    LaunchedEffect(themeType, timePhase) {
         cloudSprites = withContext(Dispatchers.Default) {
-            VolumetricCloudGenerator.getSpritesForTheme(themeType)
+            VolumetricCloudGenerator.getSpritesForAtmosphere(themeType, timePhase)
         }
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "weatherSkyAnim")
-    val phaseFast by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
-        label = "fastPhase",
-    )
-    val phaseMedium by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(18000, easing = LinearEasing), RepeatMode.Restart),
-        label = "mediumPhase",
-    )
-    val phaseSlow by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(52000, easing = LinearEasing), RepeatMode.Restart),
-        label = "slowPhase",
-    )
-    val pulse by infiniteTransition.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.07f,
-        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Reverse),
-        label = "sunPulse",
-    )
+    // Pause continuous infinite animations in background, power-save mode, or when reduce-motion is enabled
+    val phaseFast: Float
+    val phaseMedium: Float
+    val phaseSlow: Float
+    val pulse: Float
+    if (motionActive) {
+        val infiniteTransition = rememberInfiniteTransition(label = "weatherSkyAnim")
+        val f by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
+            label = "fastPhase",
+        )
+        val m by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(18000, easing = LinearEasing), RepeatMode.Restart),
+            label = "mediumPhase",
+        )
+        val s by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(52000, easing = LinearEasing), RepeatMode.Restart),
+            label = "slowPhase",
+        )
+        val p by infiniteTransition.animateFloat(
+            initialValue = 0.94f,
+            targetValue = 1.07f,
+            animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Reverse),
+            label = "sunPulse",
+        )
+        phaseFast = f
+        phaseMedium = m
+        phaseSlow = s
+        pulse = p
+    } else {
+        phaseFast = 0.25f
+        phaseMedium = 0.15f
+        phaseSlow = 0.10f
+        pulse = 1.0f
+    }
 
     val stars = remember {
         val rng = Random(42)
-        List(60) {
+        List(72) {
             StarSeed(
                 x = rng.nextFloat(),
-                y = rng.nextFloat() * 0.58f,
-                radius = 1.6f + rng.nextFloat() * 2.8f,
+                y = rng.nextFloat() * 0.62f,
+                radius = 1.4f + rng.nextFloat() * 2.6f,
                 phase = rng.nextFloat() * (2f * PI.toFloat()),
                 speed = 1f + rng.nextFloat() * 2.5f,
             )
@@ -142,19 +235,19 @@ fun AnimatedWeatherBackground(
 
     val drops = remember {
         val rng = Random(256)
-        List(70) {
+        List(78) {
             DropSeed(
                 x = rng.nextFloat(),
                 yOffset = rng.nextFloat(),
                 length = 28f + rng.nextFloat() * 34f,
                 speed = 0.85f + rng.nextFloat() * 0.6f,
-                alpha = 0.22f + rng.nextFloat() * 0.32f,
+                alpha = 0.24f + rng.nextFloat() * 0.34f,
             )
         }
     }
     val flakes = remember {
         val rng = Random(512)
-        List(50) {
+        List(54) {
             FlakeSeed(
                 x = rng.nextFloat(),
                 yOffset = rng.nextFloat(),
@@ -168,46 +261,35 @@ fun AnimatedWeatherBackground(
 
     Box(modifier = modifier.fillMaxSize()) {
         Canvas(modifier = Modifier.fillMaxSize()) {
+            val scrollPx = if (reduceMotion) 0f else scrollOffsetProvider().coerceIn(0f, 1600f)
+
             drawRect(
                 brush = Brush.verticalGradient(
                     colorStops = arrayOf(
                         0.0f to topColor,
-                        0.52f to midColor,
+                        0.50f to midColor,
                         1.0f to bottomColor,
                     ),
                 ),
             )
 
-            // Sun or Moon celestial layer (behind clouds!)
-            when (themeType) {
-                WeatherThemeType.CLEAR_DAY, WeatherThemeType.CLOUDY -> {
-                    val sunCenter = Offset(size.width * 0.83f, size.height * 0.13f)
-                    val radius = size.minDimension * 0.48f * pulse
-                    val intensity = if (themeType == WeatherThemeType.CLEAR_DAY) 0.92f else 0.44f
+            // Celestial layer (Sun / Dawn-Dusk Horizon Glow / Moon + Starfield) with subtle scroll parallax
+            val celestialShiftY = -scrollPx * 0.04f
+            when (timePhase) {
+                SkyTimePhase.NIGHT -> {
+                    val starVisibility = when (themeType) {
+                        WeatherThemeType.CLEAR_NIGHT -> 1.0f
+                        WeatherThemeType.CLOUDY -> 0.45f
+                        WeatherThemeType.SNOW -> 0.35f
+                        else -> 0.15f
+                    }
+                    val moonCenter = Offset(size.width * 0.79f, size.height * 0.14f + celestialShiftY)
+                    val moonGlow = size.minDimension * 0.34f * pulse
                     drawCircle(
                         brush = Brush.radialGradient(
                             colorStops = arrayOf(
-                                0.0f to Color(0xFFFFF8D6).copy(alpha = intensity),
-                                0.24f to Color(0xFFFFE082).copy(alpha = intensity * 0.44f),
-                                0.60f to Color(0xFFFFD54F).copy(alpha = intensity * 0.12f),
-                                1.0f to Color.Transparent,
-                            ),
-                            center = sunCenter,
-                            radius = radius,
-                        ),
-                        radius = radius,
-                        center = sunCenter,
-                    )
-                }
-
-                WeatherThemeType.CLEAR_NIGHT -> {
-                    val moonCenter = Offset(size.width * 0.79f, size.height * 0.14f)
-                    val moonGlow = size.minDimension * 0.32f * pulse
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colorStops = arrayOf(
-                                0.0f to Color(0xFFE0F2FE).copy(alpha = 0.75f),
-                                0.28f to Color(0xFF93C5FD).copy(alpha = 0.22f),
+                                0.0f to Color(0xFFE0E7FF).copy(alpha = 0.72f * starVisibility),
+                                0.30f to Color(0xFFA78BFA).copy(alpha = 0.24f * starVisibility),
                                 1.0f to Color.Transparent,
                             ),
                             center = moonCenter,
@@ -218,16 +300,66 @@ fun AnimatedWeatherBackground(
                     )
                     stars.forEach { star ->
                         val angle = phaseMedium * 2f * PI.toFloat() * star.speed + star.phase
-                        val alpha = 0.25f + 0.65f * (0.5f + 0.5f * sin(angle))
-                        drawCircle(
-                            color = Color.White.copy(alpha = alpha),
-                            radius = star.radius,
-                            center = Offset(star.x * size.width, star.y * size.height),
-                        )
+                        val alpha = (0.25f + 0.68f * (0.5f + 0.5f * sin(angle))) * starVisibility
+                        if (alpha > 0.05f) {
+                            drawCircle(
+                                color = Color.White.copy(alpha = alpha),
+                                radius = star.radius,
+                                center = Offset(star.x * size.width, star.y * size.height + celestialShiftY * 0.6f),
+                            )
+                        }
                     }
                 }
 
-                else -> Unit
+                SkyTimePhase.DAWN, SkyTimePhase.DUSK -> {
+                    val isDawn = timePhase == SkyTimePhase.DAWN
+                    val horizonCenter = Offset(
+                        x = size.width * if (isDawn) 0.25f else 0.78f,
+                        y = size.height * 0.36f + celestialShiftY,
+                    )
+                    val radius = size.minDimension * 0.72f * pulse
+                    val intensity = when (themeType) {
+                        WeatherThemeType.RAIN, WeatherThemeType.STORM -> 0.40f
+                        WeatherThemeType.CLOUDY, WeatherThemeType.FOG -> 0.68f
+                        else -> 0.94f
+                    }
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colorStops = arrayOf(
+                                0.0f to Color(0xFFFFF3C4).copy(alpha = intensity),
+                                0.28f to Color(0xFFFFB26B).copy(alpha = intensity * 0.55f),
+                                0.62f to Color(0xFFFB7185).copy(alpha = intensity * 0.18f),
+                                1.0f to Color.Transparent,
+                            ),
+                            center = horizonCenter,
+                            radius = radius,
+                        ),
+                        radius = radius,
+                        center = horizonCenter,
+                    )
+                }
+
+                SkyTimePhase.DAY -> {
+                    if (themeType == WeatherThemeType.CLEAR_DAY || themeType == WeatherThemeType.CLOUDY) {
+                        val sunCenter = Offset(size.width * 0.83f, size.height * 0.13f + celestialShiftY)
+                        val radius = size.minDimension * 0.50f * pulse
+                        val intensity = if (themeType == WeatherThemeType.CLEAR_DAY) 0.92f else 0.46f
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colorStops = arrayOf(
+                                    0.0f to Color(0xFFFFF8D6).copy(alpha = intensity),
+                                    0.24f to Color(0xFFFFE082).copy(alpha = intensity * 0.46f),
+                                    0.60f to Color(0xFFFFD54F).copy(alpha = intensity * 0.14f),
+                                    1.0f to Color.Transparent,
+                                ),
+                                center = sunCenter,
+                                radius = radius,
+                            ),
+                            radius = radius,
+                            center = sunCenter,
+                        )
+                    }
+                }
             }
 
             // Procedural fBm Volumetric Clouds rendered in 3 parallax depth layers (far -> mid -> near)
@@ -250,6 +382,12 @@ fun AnimatedWeatherBackground(
                 val visibleClouds = cloudInstances.take(activeCount)
 
                 for (layer in 0..2) {
+                    val scrollParallaxFactor = when (layer) {
+                        0 -> 0.05f
+                        1 -> 0.11f
+                        else -> 0.18f
+                    }
+                    val parallaxOffsetY = -scrollPx * scrollParallaxFactor
                     visibleClouds.forEach { cloud ->
                         if (cloud.layer != layer) return@forEach
                         val sprite = cloudSprites[cloud.spriteIndex % cloudSprites.size]
@@ -259,7 +397,7 @@ fun AnimatedWeatherBackground(
                         val progress = (cloud.baseXFrac + phaseSlow * cloud.speedMult * weatherWindFactor) % 1f
                         val x = (progress * travel - dstW * 1.15f).roundToInt()
                         val verticalFloat = sin((phaseMedium * 2f * PI + cloud.spriteIndex).toDouble()).toFloat() * 6f
-                        val y = (cloud.yFrac * size.height + verticalFloat).roundToInt()
+                        val y = (cloud.yFrac * size.height + verticalFloat + parallaxOffsetY).roundToInt()
 
                         drawImage(
                             image = sprite,
@@ -279,7 +417,7 @@ fun AnimatedWeatherBackground(
                         brush = Brush.verticalGradient(
                             colorStops = arrayOf(
                                 0.0f to Color.Transparent,
-                                0.42f to Color.White.copy(alpha = 0.11f),
+                                0.42f to Color.White.copy(alpha = 0.12f),
                                 0.78f to Color.White.copy(alpha = 0.22f),
                                 1.0f to Color.White.copy(alpha = 0.08f),
                             ),
@@ -301,7 +439,7 @@ fun AnimatedWeatherBackground(
                             cap = StrokeCap.Round,
                         )
                     }
-                    if (themeType == WeatherThemeType.STORM) {
+                    if (themeType == WeatherThemeType.STORM && motionActive) {
                         val flashWindow = phaseMedium
                         val flashAlpha = when {
                             flashWindow in 0.18f..0.195f -> 0.28f
@@ -333,30 +471,20 @@ fun AnimatedWeatherBackground(
             }
         }
 
-        // Subtle legibility gradient so text remains sharp over bright clouds
+        // Adaptive luminance-based legibility scrim: automatically deepens over bright daytime/dawn/snow skies
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
-                            0.0f to Color.Black.copy(alpha = 0.12f),
-                            0.30f to Color.Transparent,
-                            0.74f to Color.Black.copy(alpha = 0.22f),
-                            1.0f to Color.Black.copy(alpha = 0.46f),
+                            0.0f to Color(0xFF060B18).copy(alpha = scrimTopAlpha),
+                            0.32f to Color(0xFF060B18).copy(alpha = scrimMidAlpha),
+                            0.72f to Color(0xFF060B18).copy(alpha = scrimBottomAlpha * 0.65f),
+                            1.0f to Color(0xFF060B18).copy(alpha = scrimBottomAlpha),
                         ),
                     ),
                 ),
         )
     }
-}
-
-private fun skyPaletteFor(themeType: WeatherThemeType): List<Color> = when (themeType) {
-    WeatherThemeType.CLEAR_DAY -> listOf(Color(0xFF0A56C2), Color(0xFF2684E6), Color(0xFF6EC5F7))
-    WeatherThemeType.CLEAR_NIGHT -> listOf(Color(0xFF050A1B), Color(0xFF0E1F47), Color(0xFF1B3668))
-    WeatherThemeType.CLOUDY -> listOf(Color(0xFF274B7A), Color(0xFF4D74A1), Color(0xFF88ABC8))
-    WeatherThemeType.RAIN -> listOf(Color(0xFF142438), Color(0xFF223E5C), Color(0xFF3F607D))
-    WeatherThemeType.SNOW -> listOf(Color(0xFF294978), Color(0xFF4E76A8), Color(0xFF8BB0D8))
-    WeatherThemeType.STORM -> listOf(Color(0xFF100F26), Color(0xFF211B4A), Color(0xFF3B2866))
-    WeatherThemeType.FOG -> listOf(Color(0xFF445364), Color(0xFF697A8D), Color(0xFF95A5B6))
 }

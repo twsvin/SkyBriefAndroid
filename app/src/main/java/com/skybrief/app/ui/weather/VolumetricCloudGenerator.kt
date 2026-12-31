@@ -26,10 +26,19 @@ internal object VolumetricCloudGenerator {
     @Volatile
     private var cachedMasks: List<CloudDensityMask>? = null
 
-    private val spriteCache = ConcurrentHashMap<WeatherThemeType, List<ImageBitmap>>()
+    private val spriteCache = ConcurrentHashMap<Pair<WeatherThemeType, SkyTimePhase>, List<ImageBitmap>>()
 
     fun getSpritesForTheme(themeType: WeatherThemeType): List<ImageBitmap> {
-        spriteCache[themeType]?.let { return it }
+        val defaultPhase = if (themeType == WeatherThemeType.CLEAR_NIGHT) SkyTimePhase.NIGHT else SkyTimePhase.DAY
+        return getSpritesForAtmosphere(themeType, defaultPhase)
+    }
+
+    fun getSpritesForAtmosphere(
+        themeType: WeatherThemeType,
+        timePhase: SkyTimePhase,
+    ): List<ImageBitmap> {
+        val key = themeType to timePhase
+        spriteCache[key]?.let { return it }
 
         val masks = cachedMasks ?: synchronized(this) {
             cachedMasks ?: List(VARIANT_COUNT) { idx ->
@@ -37,7 +46,7 @@ internal object VolumetricCloudGenerator {
             }.also { cachedMasks = it }
         }
 
-        val style = cloudStyleFor(themeType)
+        val style = cloudStyleFor(themeType, timePhase)
         val bitmaps = masks.map { mask ->
             tintMaskToImageBitmap(
                 mask = mask,
@@ -46,7 +55,7 @@ internal object VolumetricCloudGenerator {
                 opacity = style.opacity,
             )
         }
-        spriteCache[themeType] = bitmaps
+        spriteCache[key] = bitmaps
         return bitmaps
     }
 
@@ -175,41 +184,81 @@ internal object VolumetricCloudGenerator {
         val opacity: Float,
     )
 
-    private fun cloudStyleFor(themeType: WeatherThemeType): CloudTintStyle = when (themeType) {
-        WeatherThemeType.CLEAR_DAY -> CloudTintStyle(
-            topRgb = Triple(255, 252, 246),
-            bottomRgb = Triple(192, 222, 248),
-            opacity = 0.65f,
-        )
-        WeatherThemeType.CLEAR_NIGHT -> CloudTintStyle(
-            topRgb = Triple(168, 196, 232),
-            bottomRgb = Triple(24, 42, 82),
-            opacity = 0.34f,
-        )
-        WeatherThemeType.CLOUDY -> CloudTintStyle(
-            topRgb = Triple(255, 255, 255),
-            bottomRgb = Triple(148, 172, 202),
-            opacity = 0.88f,
-        )
-        WeatherThemeType.RAIN -> CloudTintStyle(
-            topRgb = Triple(188, 202, 218),
-            bottomRgb = Triple(44, 62, 84),
-            opacity = 0.86f,
-        )
-        WeatherThemeType.STORM -> CloudTintStyle(
-            topRgb = Triple(160, 160, 200),
-            bottomRgb = Triple(28, 22, 54),
-            opacity = 0.90f,
-        )
-        WeatherThemeType.FOG -> CloudTintStyle(
-            topRgb = Triple(236, 243, 249),
-            bottomRgb = Triple(148, 164, 180),
-            opacity = 0.76f,
-        )
-        WeatherThemeType.SNOW -> CloudTintStyle(
-            topRgb = Triple(248, 252, 255),
-            bottomRgb = Triple(150, 180, 212),
-            opacity = 0.78f,
-        )
+    private fun cloudStyleFor(
+        themeType: WeatherThemeType,
+        timePhase: SkyTimePhase,
+    ): CloudTintStyle {
+        if (timePhase == SkyTimePhase.NIGHT) {
+            return when (themeType) {
+                WeatherThemeType.STORM -> CloudTintStyle(
+                    topRgb = Triple(138, 132, 186),
+                    bottomRgb = Triple(20, 16, 46),
+                    opacity = 0.86f,
+                )
+                WeatherThemeType.RAIN -> CloudTintStyle(
+                    topRgb = Triple(130, 152, 180),
+                    bottomRgb = Triple(24, 38, 60),
+                    opacity = 0.80f,
+                )
+                else -> CloudTintStyle(
+                    topRgb = Triple(168, 196, 232),
+                    bottomRgb = Triple(24, 42, 82),
+                    opacity = if (themeType == WeatherThemeType.CLEAR_NIGHT) 0.34f else 0.56f,
+                )
+            }
+        }
+        if (timePhase == SkyTimePhase.DAWN || timePhase == SkyTimePhase.DUSK) {
+            val isRainy = themeType == WeatherThemeType.RAIN || themeType == WeatherThemeType.STORM
+            return if (isRainy) {
+                CloudTintStyle(
+                    topRgb = Triple(214, 174, 168),
+                    bottomRgb = Triple(52, 54, 82),
+                    opacity = 0.84f,
+                )
+            } else {
+                CloudTintStyle(
+                    topRgb = Triple(255, 224, 194),
+                    bottomRgb = Triple(170, 118, 138),
+                    opacity = if (themeType == WeatherThemeType.CLEAR_DAY) 0.66f else 0.82f,
+                )
+            }
+        }
+        return when (themeType) {
+            WeatherThemeType.CLEAR_DAY -> CloudTintStyle(
+                topRgb = Triple(255, 252, 246),
+                bottomRgb = Triple(192, 222, 248),
+                opacity = 0.65f,
+            )
+            WeatherThemeType.CLEAR_NIGHT -> CloudTintStyle(
+                topRgb = Triple(168, 196, 232),
+                bottomRgb = Triple(24, 42, 82),
+                opacity = 0.34f,
+            )
+            WeatherThemeType.CLOUDY -> CloudTintStyle(
+                topRgb = Triple(255, 255, 255),
+                bottomRgb = Triple(148, 172, 202),
+                opacity = 0.88f,
+            )
+            WeatherThemeType.RAIN -> CloudTintStyle(
+                topRgb = Triple(188, 202, 218),
+                bottomRgb = Triple(44, 62, 84),
+                opacity = 0.86f,
+            )
+            WeatherThemeType.STORM -> CloudTintStyle(
+                topRgb = Triple(160, 160, 200),
+                bottomRgb = Triple(28, 22, 54),
+                opacity = 0.90f,
+            )
+            WeatherThemeType.FOG -> CloudTintStyle(
+                topRgb = Triple(236, 243, 249),
+                bottomRgb = Triple(148, 164, 180),
+                opacity = 0.76f,
+            )
+            WeatherThemeType.SNOW -> CloudTintStyle(
+                topRgb = Triple(248, 252, 255),
+                bottomRgb = Triple(150, 180, 212),
+                opacity = 0.78f,
+            )
+        }
     }
 }

@@ -3,23 +3,25 @@ package com.skybrief.app.ui.weather
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -29,10 +31,14 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.skybrief.app.data.model.HourlyForecast
+import com.skybrief.app.data.model.WeatherThemeType
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
@@ -40,49 +46,163 @@ fun GlassPanel(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 26.dp,
     contentPadding: Dp = 18.dp,
+    accentColor: Color = Color.White,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val shape = RoundedCornerShape(cornerRadius)
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(cornerRadius),
-        color = Color.White.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+        shape = shape,
+        color = Color(0xFF0A1224).copy(alpha = 0.28f),
+        border = BorderStroke(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.30f),
+                    accentColor.copy(alpha = 0.18f),
+                ),
+            ),
+        ),
     ) {
-        Column(
-            modifier = Modifier.padding(contentPadding),
-            content = content,
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.12f),
+                            Color.White.copy(alpha = 0.04f),
+                        ),
+                    ),
+                ),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                content = content,
+            )
+        }
+    }
+}
+
+object TimeScrubberHelper {
+    /**
+     * Finds the index in [hourly] whose clock hour matches [hhmmLabel] (e.g. "06:58" -> hour 6).
+     */
+    fun findEventHourIndex(hourly: List<HourlyForecast>, hhmmLabel: String): Int? {
+        val mins = SkyAtmosphereResolver.parseMinutesOfDay(hhmmLabel) ?: return null
+        val targetHour = mins / 60
+        return hourly.indexOfFirst { item ->
+            val itemMins = SkyAtmosphereResolver.parseMinutesOfDay(item.timeIso)
+            itemMins != null && (itemMins / 60) == targetHour
+        }.takeIf { it >= 0 }
+    }
+
+    fun isRainyHour(hour: HourlyForecast): Boolean {
+        return hour.precipitationProbability >= 40 ||
+            hour.condition.themeType == WeatherThemeType.RAIN ||
+            hour.condition.themeType == WeatherThemeType.STORM
+    }
+
+    fun xToIndex(x: Float, width: Float, padX: Float, count: Int): Int {
+        if (count <= 1) return 0
+        val usable = (width - padX * 2f).coerceAtLeast(1f)
+        val frac = ((x - padX) / usable).coerceIn(0f, 1f)
+        return (frac * (count - 1)).roundToInt().coerceIn(0, count - 1)
     }
 }
 
 @Composable
-fun HourlyTemperatureCurve(
-    temperatures: List<Double>,
+fun HourlyTimeScrubberCanvas(
+    hourly: List<HourlyForecast>,
+    selectedIndex: Int,
+    sunriseIndex: Int?,
+    sunsetIndex: Int?,
+    accentColor: Color,
+    onSelectIndex: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (temperatures.size < 2) return
-    val sample = temperatures.take(10)
+    if (hourly.size < 2) return
+    val currentHourly by rememberUpdatedState(hourly)
+    val currentOnSelect by rememberUpdatedState(onSelectIndex)
+    val safeIndex = selectedIndex.coerceIn(0, hourly.lastIndex)
 
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp),
+            .height(98.dp)
+            .pointerInput(hourly.size) {
+                val padX = 16.dp.toPx()
+                detectTapGestures { offset ->
+                    val idx = TimeScrubberHelper.xToIndex(offset.x, size.width.toFloat(), padX, currentHourly.size)
+                    currentOnSelect(idx)
+                }
+            }
+            .pointerInput(hourly.size) {
+                val padX = 16.dp.toPx()
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        val idx = TimeScrubberHelper.xToIndex(offset.x, size.width.toFloat(), padX, currentHourly.size)
+                        currentOnSelect(idx)
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        val idx = TimeScrubberHelper.xToIndex(
+                            change.position.x,
+                            size.width.toFloat(),
+                            padX,
+                            currentHourly.size,
+                        )
+                        currentOnSelect(idx)
+                    },
+                )
+            },
     ) {
-        val min = (sample.minOrNull() ?: 0.0) - 1.0
-        val max = (sample.maxOrNull() ?: 1.0) + 1.0
-        val span = (max - min).coerceAtLeast(1.0)
-        val padX = 14.dp.toPx()
-        val padTop = 10.dp.toPx()
+        val padX = 16.dp.toPx()
+        val curveTop = 14.dp.toPx()
+        val trackY = size.height - 16.dp.toPx()
+        val curveBottom = trackY - 16.dp.toPx()
         val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
-        val usableH = (size.height - padTop - 8.dp.toPx()).coerceAtLeast(1f)
+        val usableH = (curveBottom - curveTop).coerceAtLeast(1f)
 
-        val points = sample.mapIndexed { idx, temp ->
-            val x = padX + (idx.toFloat() / (sample.lastIndex).coerceAtLeast(1)) * usableW
-            val norm = ((temp - min) / span).toFloat()
-            val y = padTop + (1f - norm) * usableH
+        val temps = hourly.map { it.temperatureC }
+        val minT = (temps.minOrNull() ?: 0.0) - 1.0
+        val maxT = (temps.maxOrNull() ?: 1.0) + 1.0
+        val span = (maxT - minT).coerceAtLeast(1.0)
+        val stepW = usableW / hourly.lastIndex.coerceAtLeast(1)
+
+        val points = hourly.mapIndexed { idx, item ->
+            val x = padX + idx * stepW
+            val norm = ((item.temperatureC - minT) / span).toFloat()
+            val y = curveTop + (1f - norm) * usableH
             Offset(x, y)
         }
 
+        // 1. Shaded Rain Period Bands across the 24h timeline
+        hourly.forEachIndexed { idx, item ->
+            if (TimeScrubberHelper.isRainyHour(item)) {
+                val centerX = points[idx].x
+                val bandLeft = (centerX - stepW * 0.5f).coerceAtLeast(padX)
+                val bandRight = (centerX + stepW * 0.5f).coerceAtMost(size.width - padX)
+                val alpha = (0.14f + (item.precipitationProbability / 100f) * 0.24f).coerceIn(0.14f, 0.38f)
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xFF38BDF8).copy(alpha = alpha * 0.35f),
+                            Color(0xFF38BDF8).copy(alpha = alpha),
+                        ),
+                        startY = curveTop,
+                        endY = trackY,
+                    ),
+                    topLeft = Offset(bandLeft, curveTop),
+                    size = Size((bandRight - bandLeft).coerceAtLeast(2f), trackY - curveTop),
+                    cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                )
+            }
+        }
+
+        // 2. Smooth Temperature Area + Sparkline
         val linePath = Path().apply {
             moveTo(points.first().x, points.first().y)
             for (i in 0 until points.lastIndex) {
@@ -92,38 +212,164 @@ fun HourlyTemperatureCurve(
                 cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
             }
         }
-
         val areaPath = Path().apply {
             addPath(linePath)
-            lineTo(points.last().x, size.height)
-            lineTo(points.first().x, size.height)
+            lineTo(points.last().x, trackY)
+            lineTo(points.first().x, trackY)
             close()
         }
-
         drawPath(
             path = areaPath,
             brush = Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.30f), Color.Transparent),
+                colors = listOf(
+                    accentColor.copy(alpha = 0.28f),
+                    Color.Transparent,
+                ),
+                startY = curveTop,
+                endY = trackY,
             ),
         )
         drawPath(
             path = linePath,
             color = Color.White.copy(alpha = 0.90f),
-            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round),
+            style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round),
         )
-        points.forEachIndexed { idx, pt ->
-            drawCircle(
-                color = Color.White,
-                radius = if (idx == 0) 4.dp.toPx() else 2.5.dp.toPx(),
-                center = pt,
+
+        // 3. Base Scrubber Track
+        drawLine(
+            color = Color.White.copy(alpha = 0.26f),
+            start = Offset(padX, trackY),
+            end = Offset(size.width - padX, trackY),
+            strokeWidth = 5.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+
+        // Highlight rain segments right on the track rail
+        hourly.forEachIndexed { idx, item ->
+            if (TimeScrubberHelper.isRainyHour(item)) {
+                val segStart = (points[idx].x - stepW * 0.45f).coerceAtLeast(padX)
+                val segEnd = (points[idx].x + stepW * 0.45f).coerceAtMost(size.width - padX)
+                drawLine(
+                    color = Color(0xFF38BDF8).copy(alpha = 0.85f),
+                    start = Offset(segStart, trackY),
+                    end = Offset(segEnd, trackY),
+                    strokeWidth = 5.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
+        }
+
+        // Elapsed scrubbed portion of the track
+        val activePoint = points[safeIndex]
+        if (safeIndex > 0) {
+            drawLine(
+                color = accentColor,
+                start = Offset(padX, trackY),
+                end = Offset(activePoint.x, trackY),
+                strokeWidth = 5.dp.toPx(),
+                cap = StrokeCap.Round,
             )
         }
+
+        // Subtle 6-hour tick marks
+        hourly.indices.forEach { idx ->
+            if (idx % 6 == 0) {
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.55f),
+                    radius = 2.dp.toPx(),
+                    center = Offset(points[idx].x, trackY),
+                )
+            }
+        }
+
+        // 4. Sunrise & Sunset Markers on Timeline
+        sunriseIndex?.let { sIdx ->
+            if (sIdx in points.indices) {
+                val sx = points[sIdx].x
+                drawLine(
+                    color = Color(0xFFFDE047).copy(alpha = 0.70f),
+                    start = Offset(sx, curveTop),
+                    end = Offset(sx, trackY - 6.dp.toPx()),
+                    strokeWidth = 1.4.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
+                )
+                drawCircle(
+                    color = Color(0xFFFBBF24),
+                    radius = 5.dp.toPx(),
+                    center = Offset(sx, trackY),
+                )
+                drawCircle(
+                    color = Color.White,
+                    radius = 2.2.dp.toPx(),
+                    center = Offset(sx, trackY),
+                )
+            }
+        }
+        sunsetIndex?.let { ssIdx ->
+            if (ssIdx in points.indices) {
+                val sx = points[ssIdx].x
+                drawLine(
+                    color = Color(0xFFFB923C).copy(alpha = 0.75f),
+                    start = Offset(sx, curveTop),
+                    end = Offset(sx, trackY - 6.dp.toPx()),
+                    strokeWidth = 1.4.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
+                )
+                drawCircle(
+                    color = Color(0xFFF97316),
+                    radius = 5.dp.toPx(),
+                    center = Offset(sx, trackY),
+                )
+                drawCircle(
+                    color = Color.White,
+                    radius = 2.2.dp.toPx(),
+                    center = Offset(sx, trackY),
+                )
+            }
+        }
+
+        // 5. Active Vertical Guide & Glowing Scrubber Thumb
+        drawLine(
+            color = accentColor.copy(alpha = 0.85f),
+            start = Offset(activePoint.x, activePoint.y),
+            end = Offset(activePoint.x, trackY),
+            strokeWidth = 1.8.dp.toPx(),
+        )
+        drawCircle(
+            color = accentColor.copy(alpha = 0.35f),
+            radius = 8.dp.toPx(),
+            center = activePoint,
+        )
+        drawCircle(
+            color = Color.White,
+            radius = 4.2.dp.toPx(),
+            center = activePoint,
+        )
+
+        // Draggable thumb on track
+        val thumbCenter = Offset(activePoint.x, trackY)
+        drawCircle(
+            color = accentColor.copy(alpha = 0.34f),
+            radius = 13.dp.toPx(),
+            center = thumbCenter,
+        )
+        drawCircle(
+            color = accentColor,
+            radius = 8.dp.toPx(),
+            center = thumbCenter,
+        )
+        drawCircle(
+            color = Color.White,
+            radius = 4.dp.toPx(),
+            center = thumbCenter,
+        )
     }
 }
 
 @Composable
 fun SunArcCanvas(
     progress: Float,
+    accentColor: Color = Color(0xFFFDE047),
     modifier: Modifier = Modifier,
 ) {
     val clamped = progress.coerceIn(0f, 1f)
@@ -176,7 +422,7 @@ fun SunArcCanvas(
             }
             drawPath(
                 path = elapsedPath,
-                color = Color(0xFFFDE047).copy(alpha = 0.90f),
+                color = accentColor.copy(alpha = 0.92f),
                 style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round),
             )
         }
@@ -184,12 +430,12 @@ fun SunArcCanvas(
         // Current sun orb
         val sunPt = quadPoint(clamped, startX, horizonY, ctrlX, ctrlY, endX, horizonY)
         drawCircle(
-            color = Color(0xFFFDE047).copy(alpha = 0.30f),
+            color = accentColor.copy(alpha = 0.34f),
             radius = 12.dp.toPx(),
             center = sunPt,
         )
         drawCircle(
-            color = Color(0xFFFEF08A),
+            color = accentColor,
             radius = 5.5.dp.toPx(),
             center = sunPt,
         )
@@ -220,6 +466,7 @@ private fun quadPoint(
 @Composable
 fun BarometerGaugeCanvas(
     pressureHpa: Double,
+    accentColor: Color = Color(0xFF7DD3FC),
     modifier: Modifier = Modifier,
 ) {
     val norm = ((pressureHpa - 980.0) / 60.0).toFloat().coerceIn(0f, 1f)
@@ -242,7 +489,7 @@ fun BarometerGaugeCanvas(
             style = Stroke(width = stroke, cap = StrokeCap.Round),
         )
         drawArc(
-            color = Color(0xFF7DD3FC),
+            color = accentColor,
             startAngle = startAngle,
             sweepAngle = maxSweep * norm,
             useCenter = false,
@@ -271,6 +518,7 @@ fun BarometerGaugeCanvas(
 @Composable
 fun WindCompassCanvas(
     degrees: Int,
+    accentColor: Color = Color(0xFF7DD3FC),
     modifier: Modifier = Modifier,
 ) {
     Canvas(modifier = modifier.size(82.dp)) {
@@ -315,7 +563,7 @@ fun WindCompassCanvas(
                 lineTo(center.x + halfW * 0.7f, center.y)
                 close()
             }
-            drawPath(headPath, color = Color(0xFF7DD3FC))
+            drawPath(headPath, color = accentColor)
             drawPath(tailPath, color = Color.White.copy(alpha = 0.38f))
             drawCircle(color = Color.White, radius = 3.dp.toPx(), center = center)
         }

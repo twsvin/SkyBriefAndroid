@@ -9,6 +9,7 @@ import android.content.Intent
 import android.widget.RemoteViews
 import com.skybrief.app.MainActivity
 import com.skybrief.app.R
+import com.skybrief.app.data.model.WeatherThemeType
 import com.skybrief.app.launcher.DynamicWeatherIconManager
 import com.skybrief.app.worker.HongKongWeatherSyncWorker
 
@@ -43,6 +44,7 @@ class HkWeatherWidgetProvider : AppWidgetProvider() {
             val snapshot = DynamicWeatherIconManager.getLastSnapshot(context)
 
             if (snapshot != null) {
+                views.setInt(R.id.widget_root, "setBackgroundResource", backgroundDrawableFor(snapshot.themeType))
                 views.setTextViewText(R.id.widget_city, snapshot.cityName)
                 views.setTextViewText(R.id.widget_temp, "${snapshot.temperatureC}°")
                 views.setTextViewText(R.id.widget_condition, snapshot.conditionLabel)
@@ -52,6 +54,7 @@ class HkWeatherWidgetProvider : AppWidgetProvider() {
                     "濕度 ${snapshot.humidity}% · ${snapshot.pressureHpa} hPa",
                 )
             } else {
+                views.setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_bg)
                 views.setTextViewText(R.id.widget_city, "香港")
                 views.setTextViewText(R.id.widget_temp, "--°")
                 views.setTextViewText(R.id.widget_condition, "點擊更新")
@@ -70,6 +73,16 @@ class HkWeatherWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
             appWidgetManager.updateAppWidget(appWidgetId, views)
+        }
+
+        internal fun backgroundDrawableFor(themeType: WeatherThemeType): Int = when (themeType) {
+            WeatherThemeType.CLEAR_DAY -> R.drawable.widget_bg
+            WeatherThemeType.CLEAR_NIGHT -> R.drawable.widget_bg_clear_night
+            WeatherThemeType.CLOUDY -> R.drawable.widget_bg_cloudy
+            WeatherThemeType.RAIN -> R.drawable.widget_bg_rain
+            WeatherThemeType.STORM -> R.drawable.widget_bg_storm
+            WeatherThemeType.FOG -> R.drawable.widget_bg_fog
+            WeatherThemeType.SNOW -> R.drawable.widget_bg_snow
         }
     }
 }

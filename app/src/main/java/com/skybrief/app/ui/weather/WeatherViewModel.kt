@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.skybrief.app.data.model.CityLocation
+import com.skybrief.app.data.model.HourlyForecast
 import com.skybrief.app.data.model.PresetCities
 import com.skybrief.app.data.model.WeatherReport
+import com.skybrief.app.data.model.WeatherThemeType
 import com.skybrief.app.data.repository.WeatherRepository
 import com.skybrief.app.location.DeviceLocationProvider
 import kotlinx.coroutines.Job
@@ -30,7 +32,38 @@ data class WeatherUiState(
     val isSearchingCities: Boolean = false,
     val searchResults: List<CityLocation> = emptyList(),
     val searchError: String? = null,
-)
+    val scrubbedHourIndex: Int? = null,
+) {
+    val scrubbedHour: HourlyForecast?
+        get() {
+            val idx = scrubbedHourIndex ?: return null
+            val list = report?.hourly ?: return null
+            return list.getOrNull(idx)
+        }
+
+    val activeAtmosphere: SkyAtmosphere
+        get() {
+            val r = report ?: return SkyAtmosphereResolver.resolve(WeatherThemeType.CLEAR_DAY)
+            val preview = scrubbedHour
+            return if (preview != null) {
+                SkyAtmosphereResolver.resolve(
+                    themeType = preview.condition.themeType,
+                    localTimeRaw = preview.timeIso,
+                    sunriseLabel = r.current.sunriseTimeLabel,
+                    sunsetLabel = r.current.sunsetTimeLabel,
+                    isDayFallback = preview.isDay,
+                )
+            } else {
+                SkyAtmosphereResolver.resolve(
+                    themeType = r.current.condition.themeType,
+                    localTimeRaw = r.updatedAtLabel,
+                    sunriseLabel = r.current.sunriseTimeLabel,
+                    sunsetLabel = r.current.sunsetTimeLabel,
+                    isDayFallback = r.current.isDay,
+                )
+            }
+        }
+}
 
 class WeatherViewModel(
     private val repository: WeatherRepository,
@@ -89,9 +122,22 @@ class WeatherViewModel(
         _uiState.update { it.copy(locationStatusMessage = null) }
     }
 
+    fun scrubToHour(index: Int) {
+        val hourly = _uiState.value.report?.hourly ?: return
+        if (hourly.isEmpty()) return
+        val clamped = index.coerceIn(0, hourly.lastIndex)
+        _uiState.update {
+            it.copy(scrubbedHourIndex = if (clamped == 0) null else clamped)
+        }
+    }
+
+    fun resetScrubToNow() {
+        _uiState.update { it.copy(scrubbedHourIndex = null) }
+    }
+
     fun selectCity(city: CityLocation) {
         if (city == _uiState.value.selectedCity && _uiState.value.report != null) return
-        _uiState.update { it.copy(selectedCity = city, errorMessage = null) }
+        _uiState.update { it.copy(selectedCity = city, errorMessage = null, scrubbedHourIndex = null) }
         loadWeather(city, isRefresh = false)
     }
 
@@ -203,6 +249,7 @@ class WeatherViewModel(
                             isLoading = false,
                             isRefreshing = false,
                             errorMessage = null,
+                            scrubbedHourIndex = null,
                         )
                     }
                 }

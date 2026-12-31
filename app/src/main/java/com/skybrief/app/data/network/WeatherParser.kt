@@ -132,6 +132,7 @@ object WeatherParser {
                 val code = dto.hourly.weatherCode.getOrElse(i) { 0 }
                 val temp = dto.hourly.temperature2m.getOrElse(i) { dto.current.temperature2m }
                 val rainProb = dto.hourly.precipitationProbability.getOrElse(i) { 0 }
+                val uv = dto.hourly.uvIndex.getOrElse(i) { 0.0 }
 
                 val label = when {
                     isEmpty() && currentTime != null -> "現在"
@@ -147,6 +148,8 @@ object WeatherParser {
                         temperatureC = temp,
                         precipitationProbability = rainProb,
                         condition = WmoWeatherMapper.map(code, isDay = isDay),
+                        uvIndex = uv,
+                        isDay = isDay,
                     )
                 )
                 if (size >= 24) break
