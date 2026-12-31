@@ -99,6 +99,11 @@ class RadarMapTest {
             url,
         )
 
+        // Verify base tile URL uses official OpenStreetMap tiles (no CARTO / no API key)
+        val baseUrl = RainViewerParser.buildBaseTileUrl(zoom = 10, x = 836, y = 446)
+        assertEquals("https://tile.openstreetmap.org/10/836/446.png", baseUrl)
+        assertFalse(baseUrl.contains("carto", ignoreCase = true))
+
         // Verify Hong Kong Time formatting (1700000000 UTC = 2023-11-14 22:13:20 UTC = 2023-11-15 06:13 HKT)
         assertEquals("06:13", RainViewerParser.formatHongKongTime(1700000000L))
     }

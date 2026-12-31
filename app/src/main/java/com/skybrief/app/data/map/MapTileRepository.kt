@@ -37,7 +37,7 @@ class MapTileRepository(
     private val cacheDir = File(context.applicationContext.cacheDir, "weather_map_tiles_cache")
     private val diskCache = Cache(cacheDir, DISK_CACHE_MAX_BYTES)
 
-    // Ensures base OSM/CARTO tiles and RainViewer immutable frame tiles persist in disk cache
+    // Ensures base OpenStreetMap tiles and RainViewer immutable frame tiles persist in disk cache
     private val cacheControlInterceptor = Interceptor { chain ->
         val response = chain.proceed(chain.request())
         val urlStr = chain.request().url.toString()
@@ -143,6 +143,6 @@ class MapTileRepository(
     companion object {
         private const val DISK_CACHE_MAX_BYTES = 64L * 1024L * 1024L // 64 MB disk cache
         private const val MEMORY_CACHE_MAX_TILES = 280
-        private const val USER_AGENT = "WeatherAndroid/1.5 (com.skybrief.app)"
+        private const val USER_AGENT = "WeatherAndroid/1.5 (+https://github.com/twsvin/SkyBriefAndroid)"
     }
 }

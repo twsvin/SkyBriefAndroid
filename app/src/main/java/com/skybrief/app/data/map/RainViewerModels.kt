@@ -145,13 +145,11 @@ object RainViewerParser {
     }
 
     /**
-     * Builds CARTO Voyager slippy base map tile URL (OpenStreetMap data).
+     * Builds official OpenStreetMap slippy base map tile URL (no API key required).
      */
     fun buildBaseTileUrl(zoom: Int, x: Int, y: Int): String {
-        val subdomains = listOf("a", "b", "c", "d")
-        val sub = subdomains[((x + y) and 0x7FFFFFFF) % subdomains.size]
-        val clampedZoom = zoom.coerceIn(0, 18)
-        return "https://$sub.basemaps.cartocdn.com/rastertiles/voyager/$clampedZoom/$x/$y.png"
+        val clampedZoom = zoom.coerceIn(0, 19)
+        return "https://tile.openstreetmap.org/$clampedZoom/$x/$y.png"
     }
 
     fun formatHongKongTime(epochSec: Long): String {

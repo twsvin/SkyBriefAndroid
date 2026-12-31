@@ -384,7 +384,7 @@ private fun SlippyMapCanvas(
         @Suppress("UNUSED_VARIABLE")
         val rev = state.tileRevision
 
-        // 1. Base Slippy Map Tiles (CARTO Voyager / OSM) with parent-tile fallback to eliminate blank flashes
+        // 1. Base Slippy Map Tiles (OpenStreetMap) with parent-tile fallback to eliminate blank flashes
         val baseFetchZoom = WebMercatorMath.selectBaseFetchZoom(state.zoom)
         val baseTiles = WebMercatorMath.computeVisibleTiles(
             centerLat = state.centerLat,
