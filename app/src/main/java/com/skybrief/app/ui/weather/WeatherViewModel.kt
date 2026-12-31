@@ -6,8 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.skybrief.app.data.model.CityLocation
 import com.skybrief.app.data.model.HourlyForecast
 import com.skybrief.app.data.model.PresetCities
+import com.skybrief.app.data.model.TraditionalChineseConverter
 import com.skybrief.app.data.model.WeatherReport
 import com.skybrief.app.data.model.WeatherThemeType
+import com.skybrief.app.data.repository.CitiesStorage
 import com.skybrief.app.data.repository.WeatherRepository
 import com.skybrief.app.location.DeviceLocationProvider
 import kotlinx.coroutines.Job
@@ -68,10 +70,11 @@ data class WeatherUiState(
 class WeatherViewModel(
     private val repository: WeatherRepository,
     private val locationProvider: DeviceLocationProvider? = null,
+    private val citiesStorage: CitiesStorage? = null,
     private val onLocalWeatherLoaded: ((WeatherReport) -> Unit)? = null,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(buildInitialState(locationProvider))
+    private val _uiState = MutableStateFlow(buildInitialState(locationProvider, citiesStorage))
     val uiState: StateFlow<WeatherUiState> = _uiState.asStateFlow()
 
     private var fetchJob: Job? = null
@@ -138,7 +141,47 @@ class WeatherViewModel(
     fun selectCity(city: CityLocation) {
         if (city == _uiState.value.selectedCity && _uiState.value.report != null) return
         _uiState.update { it.copy(selectedCity = city, errorMessage = null, scrubbedHourIndex = null) }
+        citiesStorage?.saveSelectedCity(city)
         loadWeather(city, isRefresh = false)
+    }
+
+    /**
+     * Deletes a non-GPS saved city and persists the updated list.
+     * Returns false when attempting to delete the GPS city or the last remaining city.
+     */
+    fun deleteCity(city: CityLocation): Boolean {
+        if (city.isCurrentGps) return false
+        val currentCities = _uiState.value.savedCities
+        val updatedCities = currentCities.filterNot { existing ->
+            !existing.isCurrentGps &&
+                existing.name == city.name &&
+                kotlin.math.abs(existing.latitude - city.latitude) < 0.01 &&
+                kotlin.math.abs(existing.longitude - city.longitude) < 0.01
+        }
+        if (updatedCities.size == currentCities.size || updatedCities.isEmpty()) {
+            return false
+        }
+
+        citiesStorage?.saveCities(updatedCities)
+
+        val wasSelected = !(_uiState.value.selectedCity.isCurrentGps) &&
+            _uiState.value.selectedCity.name == city.name &&
+            kotlin.math.abs(_uiState.value.selectedCity.latitude - city.latitude) < 0.01 &&
+            kotlin.math.abs(_uiState.value.selectedCity.longitude - city.longitude) < 0.01
+
+        val nextSelected = if (wasSelected) updatedCities.first() else _uiState.value.selectedCity
+        _uiState.update {
+            it.copy(
+                savedCities = updatedCities,
+                selectedCity = nextSelected,
+                scrubbedHourIndex = if (wasSelected) null else it.scrubbedHourIndex,
+            )
+        }
+        if (wasSelected) {
+            citiesStorage?.saveSelectedCity(nextSelected)
+            loadWeather(nextSelected, isRefresh = false)
+        }
+        return true
     }
 
     fun refresh() {
@@ -202,30 +245,34 @@ class WeatherViewModel(
     }
 
     fun pickSearchedCity(city: CityLocation) {
+        val tradCity = TraditionalChineseConverter.convertCity(city)
         val currentCities = _uiState.value.savedCities
         val exists = currentCities.any {
             !it.isCurrentGps &&
-                it.name == city.name &&
-                kotlin.math.abs(it.latitude - city.latitude) < 0.05 &&
-                kotlin.math.abs(it.longitude - city.longitude) < 0.05
+                it.name == tradCity.name &&
+                kotlin.math.abs(it.latitude - tradCity.latitude) < 0.05 &&
+                kotlin.math.abs(it.longitude - tradCity.longitude) < 0.05
         }
         val updatedCities = if (exists) {
             currentCities
         } else {
             val gpsPrefix = currentCities.filter { it.isCurrentGps }
             val rest = currentCities.filterNot { it.isCurrentGps }
-            gpsPrefix + listOf(city) + rest
+            gpsPrefix + listOf(tradCity) + rest
         }
+
+        citiesStorage?.saveCities(updatedCities)
+        citiesStorage?.saveSelectedCity(tradCity)
 
         _uiState.update {
             it.copy(
                 savedCities = updatedCities,
-                selectedCity = city,
+                selectedCity = tradCity,
                 isSearchDialogOpen = false,
                 errorMessage = null,
             )
         }
-        loadWeather(city, isRefresh = false)
+        loadWeather(tradCity, isRefresh = false)
     }
 
     private fun loadWeather(city: CityLocation, isRefresh: Boolean) {
@@ -271,27 +318,38 @@ class WeatherViewModel(
     }
 
     companion object {
-        private fun buildInitialState(locationProvider: DeviceLocationProvider?): WeatherUiState {
-            val savedGps = locationProvider?.loadLastSavedGpsCity()
-            return if (savedGps != null) {
-                WeatherUiState(
-                    selectedCity = savedGps,
-                    savedCities = listOf(savedGps) + PresetCities.all,
-                )
-            } else {
-                WeatherUiState()
-            }
+        private fun buildInitialState(
+            locationProvider: DeviceLocationProvider?,
+            citiesStorage: CitiesStorage?,
+        ): WeatherUiState {
+            val savedGps = runCatching { locationProvider?.loadLastSavedGpsCity() }.getOrNull()
+            val storedCities = runCatching { citiesStorage?.loadSavedCities() }.getOrNull()
+                ?.takeIf { it.isNotEmpty() }
+                ?: PresetCities.all
+            val allCities = if (savedGps != null) listOf(savedGps) + storedCities else storedCities
+            val persistedSelected = runCatching { citiesStorage?.loadSelectedCity() }.getOrNull()
+            val initialSelected = savedGps
+                ?: persistedSelected?.takeIf { sel ->
+                    allCities.any { !it.isCurrentGps && it.name == sel.name }
+                }
+                ?: allCities.first()
+
+            return WeatherUiState(
+                selectedCity = initialSelected,
+                savedCities = allCities,
+            )
         }
 
         fun factory(
             repository: WeatherRepository,
             locationProvider: DeviceLocationProvider? = null,
+            citiesStorage: CitiesStorage? = null,
             onLocalWeatherLoaded: ((WeatherReport) -> Unit)? = null,
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return WeatherViewModel(repository, locationProvider, onLocalWeatherLoaded) as T
+                    return WeatherViewModel(repository, locationProvider, citiesStorage, onLocalWeatherLoaded) as T
                 }
             }
     }

@@ -14,9 +14,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -105,7 +107,7 @@ import com.skybrief.app.widget.HkWeatherWidgetProvider
 import java.util.Locale
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun WeatherScreen(
     viewModel: WeatherViewModel,
@@ -118,6 +120,7 @@ fun WeatherScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showDesktopSheet by remember { mutableStateOf(false) }
+    var cityPendingDelete by remember { mutableStateOf<CityLocation?>(null) }
 
     val reduceMotion = rememberReduceMotionEnabled()
     val colorAnimDuration = if (reduceMotion) 0 else 650
@@ -266,21 +269,33 @@ fun WeatherScreen(
             }
         }
 
-        // Translucent City Pills with Dynamic Sky Accent
+        // Translucent City Pills with Dynamic Sky Accent (Long-press non-GPS city to delete)
         LazyRow(
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(state.savedCities, key = { "${it.isCurrentGps}_${it.name}_${it.latitude}_${it.longitude}" }) { city ->
                 val selected = city == state.selectedCity
+                val pillShape = RoundedCornerShape(50)
                 Surface(
-                    onClick = { viewModel.selectCity(city) },
-                    shape = RoundedCornerShape(50),
+                    shape = pillShape,
                     color = if (selected) accentSoft else Color(0xFF0A1224).copy(alpha = 0.24f),
                     border = BorderStroke(
                         width = 1.dp,
                         color = if (selected) accentColor.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.22f),
                     ),
+                    modifier = Modifier
+                        .clip(pillShape)
+                        .combinedClickable(
+                            onClick = { viewModel.selectCity(city) },
+                            onLongClick = {
+                                if (city.isCurrentGps) {
+                                    Toast.makeText(context, "目前 GPS 位置無法刪除", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    cityPendingDelete = city
+                                }
+                            },
+                        ),
                 ) {
                     Text(
                         text = if (city.isCurrentGps) "📍 ${city.name}" else city.name,
@@ -350,6 +365,35 @@ fun WeatherScreen(
             updateState = updateState,
             onCheckUpdate = onCheckUpdate,
             onDismiss = { showDesktopSheet = false },
+        )
+    }
+
+    val toDelete = cityPendingDelete
+    if (toDelete != null) {
+        AlertDialog(
+            onDismissRequest = { cityPendingDelete = null },
+            title = { Text("刪除城市", fontWeight = FontWeight.Bold) },
+            text = { Text("確定要從城市清單移除「${toDelete.name}」嗎？") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val deleted = viewModel.deleteCity(toDelete)
+                        if (!deleted) {
+                            Toast.makeText(context, "至少需要保留一個城市", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "已刪除「${toDelete.name}」", Toast.LENGTH_SHORT).show()
+                        }
+                        cityPendingDelete = null
+                    },
+                ) {
+                    Text("刪除", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { cityPendingDelete = null }) {
+                    Text("取消")
+                }
+            },
         )
     }
 

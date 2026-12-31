@@ -1,4 +1,4 @@
-# Weather (Android v1.53)
+# Weather (Android v1.54)
 
 > 簡潔純粹的原生 Android 天氣應用程式（Application ID 維持 `com.skybrief.app`，可直接覆蓋舊版升級）。
 
@@ -27,6 +27,12 @@
   - 設定頁「關於」區支援手動檢查 GitHub Releases 最新版本，App 啟動時靜默檢查一次
 
 ## 更新日誌
+
+### v1.54 (versionCode 11)
+- **修復首啟約 1 秒閃退／彈返桌面**：加入動態圖示前景保護（`DynamicWeatherIconManager` 僅於離開前景後先切換 alias）、為 `HongKongWeatherSyncWorker` 定期排程加入 30 分鐘初始延遲與安全 fallback，並於 Android 15 模擬器驗證乾淨安裝與覆蓋升級首次冷啟動零閃退
+- **全球城市名稱統一繁體中文**：搜尋與加入任何城市即時自動簡轉繁（支援 Android ICU 繁簡轉換＋港台地名修正表＋離線字表），升級後亦自動將舊版已儲存簡體城市名轉為繁體（如赫爾辛基、奧斯陸）
+- **新增長按刪除城市功能**：城市清單支援持久化保存，長按非 GPS 城市 chip 彈出確認框即可刪除並永久生效；GPS 目前位置受保護不可刪除
+- **修復桌面小工具細尺寸切字**：新增響應式多尺寸 Widget 排版（Android 12+ `SizeF` 響應式 `RemoteViews`＋`onAppWidgetOptionsChanged`），最細 1 行高採用精簡橫向版面完整顯示溫度與天氣狀況唔切字，2 行以上保留完整毛玻璃濕度／氣壓版面
 
 ### v1.53 (versionCode 10)
 - **修復首啟閃退／自動彈返桌面問題**：修正首次冷啟動時背景 `HongKongWeatherSyncWorker` 立即切換動態桌面圖示並停用正在運行嘅 `ClearDay` alias、導致系統關閉前景視窗嘅問題；改為前景保護（只喺離開 App 至背景後先切換圖示）並為定期同步加入 30 分鐘初始延遲與錯誤 fallback
@@ -59,4 +65,4 @@
 ./gradlew assembleDebug
 ```
 
-Debug APK 輸出位置：`app/build/outputs/apk/debug/app-debug.apk`（發佈檔名：`Weather-v1.53.apk`）
+Debug APK 輸出位置：`app/build/outputs/apk/debug/app-debug.apk`（發佈檔名：`Weather-v1.54.apk`）

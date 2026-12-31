@@ -8,6 +8,7 @@ import com.skybrief.app.data.model.HourlyForecast
 import com.skybrief.app.data.model.OpenMeteoAirQualityResponse
 import com.skybrief.app.data.model.OpenMeteoForecastResponse
 import com.skybrief.app.data.model.OpenMeteoGeocodingResponse
+import com.skybrief.app.data.model.TraditionalChineseConverter
 import com.skybrief.app.data.model.WeatherMetricsHelper
 import com.skybrief.app.data.model.WeatherReport
 import com.skybrief.app.data.model.WmoWeatherMapper
@@ -204,12 +205,14 @@ object WeatherParser {
     fun parseGeocoding(jsonBody: String): List<CityLocation> {
         val dto = json.decodeFromString<OpenMeteoGeocodingResponse>(jsonBody)
         return dto.results.map { item ->
-            CityLocation(
-                name = item.name,
-                region = item.admin1,
-                country = item.country,
-                latitude = item.latitude,
-                longitude = item.longitude,
+            TraditionalChineseConverter.convertCity(
+                CityLocation(
+                    name = item.name,
+                    region = item.admin1,
+                    country = item.country,
+                    latitude = item.latitude,
+                    longitude = item.longitude,
+                ),
             )
         }
     }

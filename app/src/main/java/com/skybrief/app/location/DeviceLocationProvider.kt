@@ -14,6 +14,7 @@ import android.os.CancellationSignal
 import android.os.Looper
 import androidx.core.content.ContextCompat
 import com.skybrief.app.data.model.CityLocation
+import com.skybrief.app.data.model.TraditionalChineseConverter
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -43,20 +44,27 @@ class DeviceLocationProvider(
     }
 
     fun loadLastSavedGpsCity(): CityLocation? {
-        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (!prefs.contains(KEY_LAT) || !prefs.contains(KEY_LON)) return null
-        val name = prefs.getString(KEY_NAME, null) ?: return null
-        val lat = Double.fromBits(prefs.getLong(KEY_LAT, 0L))
-        val lon = Double.fromBits(prefs.getLong(KEY_LON, 0L))
-        if (lat == 0.0 && lon == 0.0) return null
-        return CityLocation(
-            name = name,
-            region = prefs.getString(KEY_REGION, "") ?: "",
-            country = prefs.getString(KEY_COUNTRY, "GPS 定位") ?: "GPS 定位",
-            latitude = lat,
-            longitude = lon,
-            isCurrentGps = true,
-        )
+        return runCatching {
+            val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (!prefs.contains(KEY_LAT) || !prefs.contains(KEY_LON)) return@runCatching null
+            val name = prefs.getString(KEY_NAME, null) ?: return@runCatching null
+            val lat = Double.fromBits(prefs.getLong(KEY_LAT, 0L))
+            val lon = Double.fromBits(prefs.getLong(KEY_LON, 0L))
+            if (lat == 0.0 && lon == 0.0) return@runCatching null
+            val raw = CityLocation(
+                name = name,
+                region = prefs.getString(KEY_REGION, "") ?: "",
+                country = prefs.getString(KEY_COUNTRY, "GPS 定位") ?: "GPS 定位",
+                latitude = lat,
+                longitude = lon,
+                isCurrentGps = true,
+            )
+            val converted = TraditionalChineseConverter.convertCity(raw)
+            if (converted != raw) {
+                saveLastGpsCity(converted)
+            }
+            converted
+        }.getOrNull()
     }
 
     private fun saveLastGpsCity(city: CityLocation) {
@@ -77,7 +85,7 @@ class DeviceLocationProvider(
         val lat = location.latitude
         val lon = location.longitude
 
-        val resolved = resolveDistrictName(lat, lon)
+        val resolved = TraditionalChineseConverter.convertCity(resolveDistrictName(lat, lon))
         saveLastGpsCity(resolved)
         resolved
     }

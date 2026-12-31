@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.skybrief.app.BuildConfig
+import com.skybrief.app.data.repository.SavedCitiesStore
 import com.skybrief.app.data.repository.WeatherRepository
 import com.skybrief.app.launcher.DynamicWeatherIconManager
 import com.skybrief.app.location.DeviceLocationProvider
@@ -56,6 +57,7 @@ fun SkyBriefApp() {
     val appContext = context.applicationContext
     val weatherRepository = remember(httpClient) { WeatherRepository(httpClient) }
     val updateRepository = remember(httpClient) { AppUpdateRepository(httpClient) }
+    val savedCitiesStore = remember(appContext) { SavedCitiesStore(appContext) }
     val locationProvider = remember(appContext, httpClient) {
         DeviceLocationProvider(appContext, httpClient)
     }
@@ -64,6 +66,7 @@ fun SkyBriefApp() {
         factory = WeatherViewModel.factory(
             repository = weatherRepository,
             locationProvider = locationProvider,
+            citiesStorage = savedCitiesStore,
             onLocalWeatherLoaded = { report ->
                 DynamicWeatherIconManager.recordHongKongWeather(
                     context = appContext,
