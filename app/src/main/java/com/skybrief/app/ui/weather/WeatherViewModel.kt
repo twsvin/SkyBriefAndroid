@@ -1,0 +1,251 @@
+package com.skybrief.app.ui.weather
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.skybrief.app.data.model.CityLocation
+import com.skybrief.app.data.model.PresetCities
+import com.skybrief.app.data.model.WeatherReport
+import com.skybrief.app.data.repository.WeatherRepository
+import com.skybrief.app.location.DeviceLocationProvider
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class WeatherUiState(
+    val selectedCity: CityLocation = PresetCities.HongKong,
+    val savedCities: List<CityLocation> = PresetCities.all,
+    val report: WeatherReport? = null,
+    val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
+    val isLocating: Boolean = false,
+    val locationStatusMessage: String? = null,
+    val errorMessage: String? = null,
+    val isSearchDialogOpen: Boolean = false,
+    val searchQuery: String = "",
+    val isSearchingCities: Boolean = false,
+    val searchResults: List<CityLocation> = emptyList(),
+    val searchError: String? = null,
+)
+
+class WeatherViewModel(
+    private val repository: WeatherRepository,
+    private val locationProvider: DeviceLocationProvider? = null,
+    private val onLocalWeatherLoaded: ((WeatherReport) -> Unit)? = null,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(buildInitialState(locationProvider))
+    val uiState: StateFlow<WeatherUiState> = _uiState.asStateFlow()
+
+    private var fetchJob: Job? = null
+    private var searchJob: Job? = null
+    private var locateJob: Job? = null
+
+    init {
+        loadWeather(_uiState.value.selectedCity, isRefresh = false)
+    }
+
+    fun hasLocationPermission(): Boolean = locationProvider?.hasLocationPermission() == true
+
+    fun locateAndLoadGpsWeather(userInitiated: Boolean = false) {
+        val provider = locationProvider ?: return
+        locateJob?.cancel()
+        locateJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLocating = true, locationStatusMessage = null) }
+            val gpsCity = runCatching { provider.getCurrentGpsCity() }.getOrNull()
+            if (gpsCity != null) {
+                val nonGpsCities = _uiState.value.savedCities.filterNot { it.isCurrentGps }
+                val updatedCities = listOf(gpsCity) + nonGpsCities
+                _uiState.update {
+                    it.copy(
+                        savedCities = updatedCities,
+                        selectedCity = gpsCity,
+                        isLocating = false,
+                        locationStatusMessage = null,
+                        errorMessage = null,
+                    )
+                }
+                loadWeather(gpsCity, isRefresh = false)
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isLocating = false,
+                        locationStatusMessage = if (userInitiated) {
+                            "無法取得 GPS 定位，請確認已開啟手機位置服務"
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearLocationStatusMessage() {
+        _uiState.update { it.copy(locationStatusMessage = null) }
+    }
+
+    fun selectCity(city: CityLocation) {
+        if (city == _uiState.value.selectedCity && _uiState.value.report != null) return
+        _uiState.update { it.copy(selectedCity = city, errorMessage = null) }
+        loadWeather(city, isRefresh = false)
+    }
+
+    fun refresh() {
+        val current = _uiState.value.selectedCity
+        if (current.isCurrentGps && hasLocationPermission()) {
+            locateAndLoadGpsWeather(userInitiated = false)
+        } else {
+            loadWeather(current, isRefresh = true)
+        }
+    }
+
+    fun openSearchDialog() {
+        _uiState.update {
+            it.copy(
+                isSearchDialogOpen = true,
+                searchQuery = "",
+                searchResults = emptyList(),
+                searchError = null,
+                isSearchingCities = false,
+            )
+        }
+    }
+
+    fun closeSearchDialog() {
+        searchJob?.cancel()
+        _uiState.update { it.copy(isSearchDialogOpen = false) }
+    }
+
+    fun onSearchQueryChange(query: String) {
+        _uiState.update { it.copy(searchQuery = query, searchError = null) }
+        searchJob?.cancel()
+
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
+            _uiState.update { it.copy(searchResults = emptyList(), isSearchingCities = false) }
+            return
+        }
+
+        searchJob = viewModelScope.launch {
+            delay(350)
+            _uiState.update { it.copy(isSearchingCities = true, searchError = null) }
+            runCatching { repository.searchCities(trimmed) }
+                .onSuccess { results ->
+                    _uiState.update {
+                        it.copy(
+                            isSearchingCities = false,
+                            searchResults = results,
+                            searchError = if (results.isEmpty()) "找不到符合「$trimmed」的城市" else null,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            isSearchingCities = false,
+                            searchError = error.localizedMessage ?: "搜尋失敗，請檢查網路連線",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun pickSearchedCity(city: CityLocation) {
+        val currentCities = _uiState.value.savedCities
+        val exists = currentCities.any {
+            !it.isCurrentGps &&
+                it.name == city.name &&
+                kotlin.math.abs(it.latitude - city.latitude) < 0.05 &&
+                kotlin.math.abs(it.longitude - city.longitude) < 0.05
+        }
+        val updatedCities = if (exists) {
+            currentCities
+        } else {
+            val gpsPrefix = currentCities.filter { it.isCurrentGps }
+            val rest = currentCities.filterNot { it.isCurrentGps }
+            gpsPrefix + listOf(city) + rest
+        }
+
+        _uiState.update {
+            it.copy(
+                savedCities = updatedCities,
+                selectedCity = city,
+                isSearchDialogOpen = false,
+                errorMessage = null,
+            )
+        }
+        loadWeather(city, isRefresh = false)
+    }
+
+    private fun loadWeather(city: CityLocation, isRefresh: Boolean) {
+        fetchJob?.cancel()
+        fetchJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isLoading = !isRefresh && it.report == null,
+                    isRefreshing = isRefresh || it.report != null,
+                    errorMessage = null,
+                )
+            }
+            runCatching { repository.fetchWeather(city) }
+                .onSuccess { report ->
+                    if (city.isCurrentGps || isHongKong(city)) {
+                        onLocalWeatherLoaded?.invoke(report)
+                    }
+                    _uiState.update {
+                        it.copy(
+                            report = report,
+                            isLoading = false,
+                            isRefreshing = false,
+                            errorMessage = null,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            errorMessage = error.localizedMessage ?: "無法取得天氣資訊，請稍後再試",
+                        )
+                    }
+                }
+        }
+    }
+
+    private fun isHongKong(city: CityLocation): Boolean {
+        return kotlin.math.abs(city.latitude - PresetCities.HongKong.latitude) < 0.28 &&
+            kotlin.math.abs(city.longitude - PresetCities.HongKong.longitude) < 0.28
+    }
+
+    companion object {
+        private fun buildInitialState(locationProvider: DeviceLocationProvider?): WeatherUiState {
+            val savedGps = locationProvider?.loadLastSavedGpsCity()
+            return if (savedGps != null) {
+                WeatherUiState(
+                    selectedCity = savedGps,
+                    savedCities = listOf(savedGps) + PresetCities.all,
+                )
+            } else {
+                WeatherUiState()
+            }
+        }
+
+        fun factory(
+            repository: WeatherRepository,
+            locationProvider: DeviceLocationProvider? = null,
+            onLocalWeatherLoaded: ((WeatherReport) -> Unit)? = null,
+        ): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    return WeatherViewModel(repository, locationProvider, onLocalWeatherLoaded) as T
+                }
+            }
+    }
+}
