@@ -35,6 +35,7 @@ class AppUpdateCheckerTest {
         assertTrue(AppVersionComparator.isNewerVersion("1.10", "1.4"))
         assertTrue(AppVersionComparator.isNewerVersion("v1.10", "1.4"))
         assertTrue(AppVersionComparator.isNewerVersion("v1.10", "v1.4"))
+        assertTrue(AppVersionComparator.isNewerVersion("v1.51", "1.5"))
         assertTrue(AppVersionComparator.isNewerVersion("V2.0", "1.9.9"))
         assertTrue(AppVersionComparator.isNewerVersion("v1.4.1", "1.4"))
 

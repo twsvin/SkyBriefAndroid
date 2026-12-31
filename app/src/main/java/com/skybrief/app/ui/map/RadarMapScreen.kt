@@ -111,7 +111,7 @@ fun RadarMapScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF132238)),
+            .background(Color(0xFFD0D5DA)),
     ) {
         // 1. Full-screen Interactive Slippy Map + RainViewer Crossfade Radar/Satellite Layer
         SlippyMapCanvas(
@@ -191,14 +191,14 @@ fun RadarMapScreen(
                 }
             }
 
-            // Always-visible attribution required by RainViewer & OpenStreetMap
+            // Always-visible attribution required by RainViewer, OpenStreetMap & Esri
             Surface(
                 shape = RoundedCornerShape(50),
                 color = Color(0xFF0A1224).copy(alpha = 0.66f),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
             ) {
                 Text(
-                    text = "RainViewer · © OpenStreetMap contributors",
+                    text = "RainViewer · © OpenStreetMap contributors · © Esri",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White.copy(alpha = 0.88f),
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -384,7 +384,7 @@ private fun SlippyMapCanvas(
         @Suppress("UNUSED_VARIABLE")
         val rev = state.tileRevision
 
-        // 1. Base Slippy Map Tiles (OpenStreetMap) with parent-tile fallback to eliminate blank flashes
+        // 1. Base Slippy Map Tiles (Minimalist Light Gray, no labels) with parent-tile fallback
         val baseFetchZoom = WebMercatorMath.selectBaseFetchZoom(state.zoom)
         val baseTiles = WebMercatorMath.computeVisibleTiles(
             centerLat = state.centerLat,
@@ -462,7 +462,24 @@ private fun SlippyMapCanvas(
             }
         }
 
-        // 3. User GPS Location Marker Dot
+        // 3. Top Place/Road Labels Overlay rendered ABOVE radar so Hong Kong district & road names stay sharp
+        baseTiles.forEach { tile ->
+            val labelUrl = RainViewerParser.buildLabelsTileUrl(tile.coord.z, tile.coord.x, tile.coord.y)
+            val labelBitmap = getCachedTile(labelUrl) ?: return@forEach
+            val dstOffset = IntOffset(tile.screenLeft.roundToInt(), tile.screenTop.roundToInt())
+            val dstSize = IntSize(
+                (tile.screenSize + 1f).roundToInt().coerceAtLeast(1),
+                (tile.screenSize + 1f).roundToInt().coerceAtLeast(1),
+            )
+            drawImage(
+                image = labelBitmap,
+                dstOffset = dstOffset,
+                dstSize = dstSize,
+                filterQuality = FilterQuality.Medium,
+            )
+        }
+
+        // 4. User GPS Location Marker Dot
         val uLat = state.userLat
         val uLon = state.userLon
         if (uLat != null && uLon != null) {

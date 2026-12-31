@@ -32,7 +32,7 @@ data class RadarMapUiState(
     val previousFrameIndex: Int = 0,
     val isPlaying: Boolean = false,
     val isPreloading: Boolean = false,
-    val overlayOpacity: Float = 0.72f,
+    val overlayOpacity: Float = RadarMapViewModel.DEFAULT_RADAR_OPACITY,
     val isLoadingCatalog: Boolean = true,
     val errorMessage: String? = null,
     val tileRevision: Long = 0L,
@@ -285,6 +285,7 @@ class RadarMapViewModel(
                 tileSizePx = tileSizePx,
             )
             val baseUrls = baseTiles.map { RainViewerParser.buildBaseTileUrl(it.coord.z, it.coord.x, it.coord.y) }
+            val labelUrls = baseTiles.map { RainViewerParser.buildLabelsTileUrl(it.coord.z, it.coord.x, it.coord.y) }
 
             val curOverlayUrls = buildFrameOverlayUrls(state, state.currentFrameIndex)
             val adjacentIndices = buildList {
@@ -297,8 +298,8 @@ class RadarMapViewModel(
             }
             val adjacentUrls = adjacentIndices.flatMap { buildFrameOverlayUrls(state, it) }
 
-            // Priority 1: visible base map + current radar frame
-            dataSource.preloadTiles(baseUrls + curOverlayUrls)
+            // Priority 1: visible base map + top place labels + current radar frame
+            dataSource.preloadTiles(baseUrls + curOverlayUrls + labelUrls)
             _uiState.update { it.copy(tileRevision = it.tileRevision + 1L) }
 
             // Priority 2: pre-warm adjacent frames in background for instant scrubbing & smooth play
@@ -349,6 +350,7 @@ class RadarMapViewModel(
     companion object {
         const val MIN_ZOOM = 4.0f
         const val MAX_ZOOM = 14.0f
+        const val DEFAULT_RADAR_OPACITY = 0.85f
         const val FRAME_INTERVAL_MS = 750L
         const val ERROR_LOAD_MAP = "暫時載入唔到氣象圖"
 

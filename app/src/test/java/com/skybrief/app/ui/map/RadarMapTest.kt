@@ -99,10 +99,19 @@ class RadarMapTest {
             url,
         )
 
-        // Verify base tile URL uses official OpenStreetMap tiles (no CARTO / no API key)
-        val baseUrl = RainViewerParser.buildBaseTileUrl(zoom = 10, x = 836, y = 446)
-        assertEquals("https://tile.openstreetmap.org/10/836/446.png", baseUrl)
+        // Verify base & top-labels tile URLs use zero-key minimalist light-gray canvas (no CARTO watermark)
+        val baseUrl = RainViewerParser.buildBaseTileUrl(zoom = 11, x = 1673, y = 894)
+        val labelUrl = RainViewerParser.buildLabelsTileUrl(zoom = 11, x = 1673, y = 894)
+        assertEquals(
+            "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/11/894/1673",
+            baseUrl,
+        )
+        assertEquals(
+            "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/11/894/1673",
+            labelUrl,
+        )
         assertFalse(baseUrl.contains("carto", ignoreCase = true))
+        assertEquals(0.85f, RadarMapUiState().overlayOpacity, 0.001f)
 
         // Verify Hong Kong Time formatting (1700000000 UTC = 2023-11-14 22:13:20 UTC = 2023-11-15 06:13 HKT)
         assertEquals("06:13", RainViewerParser.formatHongKongTime(1700000000L))

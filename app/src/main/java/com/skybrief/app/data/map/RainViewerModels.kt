@@ -145,11 +145,21 @@ object RainViewerParser {
     }
 
     /**
-     * Builds official OpenStreetMap slippy base map tile URL (no API key required).
+     * Builds minimalist light-gray base map tile URL (no labels, no API key required).
+     * Uses Esri World Light Gray Base so radar echoes stand out clearly without visual clutter.
      */
     fun buildBaseTileUrl(zoom: Int, x: Int, y: Int): String {
-        val clampedZoom = zoom.coerceIn(0, 19)
-        return "https://tile.openstreetmap.org/$clampedZoom/$x/$y.png"
+        val clampedZoom = zoom.coerceIn(0, 16)
+        return "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/$clampedZoom/$y/$x"
+    }
+
+    /**
+     * Builds transparent top-layer place/road labels tile URL rendered ABOVE the radar overlay
+     * so district and street names stay crisp even over heavy precipitation echoes.
+     */
+    fun buildLabelsTileUrl(zoom: Int, x: Int, y: Int): String {
+        val clampedZoom = zoom.coerceIn(0, 16)
+        return "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/$clampedZoom/$y/$x"
     }
 
     fun formatHongKongTime(epochSec: Long): String {

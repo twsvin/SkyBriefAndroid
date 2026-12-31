@@ -1,4 +1,4 @@
-# Weather (Android v1.5)
+# Weather (Android v1.51)
 
 > 簡潔純粹的原生 Android 天氣應用程式（Application ID 維持 `com.skybrief.app`，可直接覆蓋舊版升級）。
 
@@ -13,8 +13,8 @@
   - 依當地時間與即時天氣呈現日出、日間、黃昏、夜晚（含星空）、晴天、多雲、雨絲粒子、雷暴閃電、迷霧、飄雪
   - 動態配色系統跟隨天色切換（晴天暖金、雨天灰藍、夜晚深藍紫），自動調整對比度遮罩確保文字清晰
   - 支援溫度 count-up 動畫與天空交叉淡入；App 退入背景、省電模式或系統「減少動畫」時自動暫停動畫保效能
-- **即時互動氣象圖（RainViewer + OpenStreetMap）**
-  - 可雙指縮放、流暢拖移嘅互動地圖圖磚，內置 64 MB 磁碟快取（OkHttp Disk Cache）與記憶體快取，免重覆下載
+- **即時互動氣象圖（RainViewer + 淺色簡約底圖）**
+  - 採用免 API key 淺色簡約底圖（Esri World Light Gray Base）＋頂層透明雙語地名標籤（World Light Gray Reference），雷達雨區預設 85% 不透明度疊於底圖與標籤之間，雙指縮放流暢並內置 64 MB 磁碟快取
   - 每次進入自動從 RainViewer 公開 API 取得過去約 2 小時最新雷達動畫（支援衛星雲圖自動偵測顯示）
   - 支援動畫播放／暫停、預載前後圖磚、Frame 間平滑 Crossfade 過渡、香港時間（HKT）標示、時間軸拖拉、透明度調節與高倍率 Overzoom（超過原生 zoom 7 仍保持清晰疊圖不留白）
   - 內置「返去我位置」定位按鈕與地圖位置標點，附完整 RainViewer 與 OpenStreetMap 來源標示
@@ -32,6 +32,9 @@
   - 設定頁「關於」區支援手動檢查 GitHub Releases 最新版本，App 啟動時靜默檢查一次
 
 ## 更新日誌
+
+### v1.51 (versionCode 8)
+- **氣象圖底圖與雷達視覺優化**：改用淺色簡約無標籤底圖（Esri World Light Gray Base）配搭置頂透明地名標籤層（World Light Gray Reference），消除標準地圖雜亂色彩並確保地名永遠清晰壓喺雷達雨區之上；雷達預設透明度提升至 85%（仍可自由滑桿調節）
 
 ### v1.5 (versionCode 7)
 - **更名為「Weather」**：全面統一 App 顯示名、全部 7 款動態圖示 activity-alias 標籤及桌面小工具名稱為 `Weather`（維持 `com.skybrief.app` 與原簽名，可直接覆蓋 v1.4 升級）
@@ -56,4 +59,4 @@
 ./gradlew assembleDebug
 ```
 
-Debug APK 輸出位置：`app/build/outputs/apk/debug/app-debug.apk`（發佈檔名：`Weather-v1.5.apk`）
+Debug APK 輸出位置：`app/build/outputs/apk/debug/app-debug.apk`（發佈檔名：`Weather-v1.51.apk`）
